@@ -82,7 +82,22 @@
     "moveToTrash_other": "Bewegen Sie {{count}} Artikel in den Papierkorb...",
     "confirmTrash_one": "Verschieben Sie den ausgewählten Artikel in den Papierkorb?",
     "confirmTrash_other": "Bewegen Sie {{count}} ausgewählte Artikel in den Papierkorb?",
-    "trashFailed": "Der Artikel konnte nicht in den Papierkorb verschoben werden."
+    "trashFailed": "Der Artikel konnte nicht in den Papierkorb verschoben werden.",
+    "confirmDelete_one": "Ausgewähltes Objekt sofort löschen? Dies kann nicht widerrufen werden.",
+    "confirmDelete_other": "{{count}} ausgewählte Objekte sofort löschen? Dies kann nicht widerrufen werden.",
+    "deleteFailed": "Das Objekt konnte nicht gelöscht werden.",
+    "openWith": "Öffnen mit",
+    "openWithDefault": "{{name}} (Standard)",
+    "removeDownload": "Download entfernen (in der Cloud behalten)",
+    "removeDownloadFailed_one": "Die lokale Kopie konnte nicht entfernt werden.",
+    "removeDownloadFailed_other": "Die lokalen Kopien von {{count}} Objekten konnten nicht entfernt werden.",
+    "trashCloud_one": "Überall löschen (in Cloud-Papierkorb)…",
+    "trashCloud_other": "{{count}} Objekte überall löschen (in Cloud-Papierkorb)…",
+    "confirmTrashCloud_one": "Ausgewähltes Cloud-Objekt von diesem Mac und aus der Cloud löschen? Der Cloud-Dienst behält es in seinem Papierkorb (Google Drive: 30 Tage) und kann es wiederherstellen.",
+    "confirmTrashCloud_other": "{{count}} ausgewählte Cloud-Objekte von diesem Mac und aus der Cloud löschen? Der Cloud-Dienst behält sie in seinem Papierkorb (Google Drive: 30 Tage) und kann sie wiederherstellen.",
+    "confirmDeleteCloud_one": "Ausgewähltes Cloud-Objekt sofort löschen? Es wird auch aus der Cloud gelöscht; ob der Dienst eine Kopie im Papierkorb behält, hängt vom Dienst ab.",
+    "confirmDeleteCloud_other": "{{count}} ausgewählte Cloud-Objekte sofort löschen? Sie werden auch aus der Cloud gelöscht; ob der Dienst eine Kopie im Papierkorb behält, hängt vom Dienst ab.",
+    "rescanFolder": "Neu scannen (mit Unterordnern)"
   },
   "statusBar": {
     "tabs": {
@@ -113,7 +128,14 @@
     "resultsCount_other": "{{formatted}} Ergebnisse",
     "duration": "{{value}} ms",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "Ergebnisse • Dauer"
+    "resultsTitle": "Ergebnisse • Dauer",
+    "folderSizes": {
+      "label": "Ordnergrößen:",
+      "hint": "Zeit seit dem letzten vollständigen Größenscan. Cardinal scannt einmal täglich neu, während der Mac nicht benutzt wird.",
+      "scanning": "wird gescannt …",
+      "never": "noch nicht gescannt",
+      "refresh": "Ordnergrößen jetzt neu scannen"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +204,46 @@
     },
     "save": "Speichern",
     "reset": "Standardwerte wiederherstellen",
-    "close": "Schließen"
+    "close": "Schließen",
+    "behavior": {
+      "title": "Verhalten",
+      "liveSearchRefresh": {
+        "label": "Ergebnisse in Echtzeit aktualisieren",
+        "hint": "Die aktuelle Suche wird wiederholt, wenn Dateien hinzugefügt, umbenannt oder entfernt werden."
+      },
+      "folderSizesInSearch": {
+        "label": "Ordnergrößen in der Suche",
+        "hint": "Gemessene Ordnergrößen in der Spalte „Größe“ anzeigen (⏳ = seit der Messung geändert)."
+      },
+      "fadeCloudItems": {
+        "label": "Cloud-Objekte abblenden",
+        "hint": "Dateien und Ordner aus der Cloud abgeblendet anzeigen, wenn sie nicht vollständig auf diesem Mac gespeichert sind."
+      },
+      "dailySizeRefresh": {
+        "label": "Ordnergrößen täglich aktualisieren",
+        "hint": "Ordnergrößen einmal täglich neu ermitteln, wenn der Mac nicht benutzt wird und kaum ausgelastet ist."
+      },
+      "sizeScanFresh": {
+        "label": "Aktuelle Größenscans wiederverwenden",
+        "hint": "Wurde ein Ordner innerhalb dieses Zeitraums bereits gescannt, wird er beim Öffnen nicht erneut gescannt.",
+        "options": {
+          "0": "Immer scannen",
+          "15": "15 Minuten",
+          "60": "1 Stunde",
+          "360": "6 Stunden",
+          "1440": "1 Tag"
+        }
+      },
+      "sizeUnits": {
+        "label": "Größeneinheiten",
+        "hint": "Der Finder verwendet Dezimaleinheiten. Binäre Einheiten basieren auf 1024 Byte.",
+        "decimal": "Dezimal (1 KB = 1000 B)",
+        "binary": "Binär (1 KiB = 1024 B)"
+      },
+      "defaultSizeView": {
+        "label": "Standardansicht für „Größen“"
+      }
+    }
   },
   "language": {
     "label": "Sprache",
@@ -305,6 +366,12 @@
         "completed": "{{count}} Elemente verschoben",
         "failed": "{{count}} Elemente konnten nicht verschoben werden"
       },
+      "delete": "Sofort löschen",
+      "deleteStates": {
+        "running": "{{count}} Objekte werden gelöscht",
+        "completed": "{{count}} Objekte gelöscht",
+        "failed": "{{count}} Objekte konnten nicht gelöscht werden"
+      },
       "running": "Wird ausgeführt",
       "paused": "Angehalten",
       "pauseIndexing": "Indexierung pausieren",
@@ -327,7 +394,8 @@
         "sources": {
           "contextMenu": "In den Papierkorb",
           "appUninstall": "App-Deinstallation",
-          "orphans": "Verwaiste Reste"
+          "orphans": "Verwaiste Reste",
+          "permanentDelete": "Sofort löschen"
         }
       }
     }
@@ -337,21 +405,28 @@
     "smallFiles_other": "{{formatted}} kleine Dateien (< 1 MB)",
     "unreadable_one": "{{formatted}} Ordner nicht lesbar – Festplattenvollzugriff erteilen",
     "unreadable_other": "{{formatted}} Ordner nicht lesbar – Festplattenvollzugriff erteilen",
-    "unreadableItem_one": "{{count}} Unterordner nicht lesbar",
-    "unreadableItem_other": "{{count}} Unterordner nicht lesbar",
+    "unreadableProtected_one": "{{formatted}} geschützter Ordner konnte nicht gelesen werden",
+    "unreadableProtected_other": "{{formatted}} geschützte Ordner konnten nicht gelesen werden",
     "breadcrumbs": "Ordnerpfad",
     "roots": {
       "label": "Scan-Ort",
       "home": "Benutzerordner",
       "disk": "Gesamte Festplatte",
       "pathPlaceholder": "Zu scannender Ordnerpfad…",
-      "scan": "Scannen"
+      "scan": "Scannen",
+      "cloudHint": "Beim Scannen eines Cloud-Ordners werden auch nicht geladene Ordner aufgelistet (Namen und Größen, keine Dateiinhalte), damit die Cloud-Größe bekannt ist.",
+      "stop": "Stoppen",
+      "stopHint": "Scan stoppen; bisher Gemessenes bleibt erhalten",
+      "remove": "{{path}} aus der Liste entfernen",
+      "add": "+ Hinzufügen",
+      "addHint": "Eingegebenen Pfad (oder den angezeigten Ordner) neben Home und Gesamte Festplatte anheften"
     },
     "modes": {
       "label": "Ansicht",
       "list": "Liste",
       "treemap": "Treemap",
-      "suggestions": "Vorschläge"
+      "suggestions": "Vorschläge",
+      "columns": "Spalten"
     },
     "actions": {
       "up": "Übergeordneter Ordner",
@@ -370,10 +445,11 @@
       "idle": "Wähle einen Ort, um Ordnergrößen zu messen.",
       "scanning": "Scanne {{path}} – {{files}} Dateien, {{size}}",
       "ready": "{{files}} Dateien · {{size}}",
-      "fromSnapshot": "aus letzter Sitzung, wird aktualisiert",
+      "scannedAgo": "gescannt {{ago}}",
       "scanTime": "in {{seconds}} s gescannt",
       "live": "live",
-      "updating": "wird aktualisiert…"
+      "updating": "wird aktualisiert…",
+      "partial": "vorzeitig gestoppt – einige Ordner zeigen ältere Größen"
     },
     "suggestions": {
       "empty": "Keine bekannten Cache- oder temporären Ordner über 50 MB gefunden. Scanne deinen Benutzerordner.",
@@ -497,6 +573,47 @@
       "trash": "Papierkorb: {{size}}",
       "hint": "Jetzt frei: {{now}}. Der Finder-Wert zählt auch löschbaren Speicher mit.",
       "trashHint": "In den Papierkorb gelegte Objekte geben erst nach dem Entleeren Speicher frei."
+    },
+    "unreadableSelf": "Dieser Ordner konnte nicht gelesen werden",
+    "unreadableDialog": {
+      "title": "Nicht lesbare Ordner",
+      "close": "Schließen",
+      "intro": "Der Größenscan überspringt diese Ordner; ihr Inhalt wird nicht gezählt. Klicke auf einen Pfad, um ihn im Finder zu zeigen.",
+      "loading": "Wird geladen …",
+      "truncated": "{{shown}} von {{total}} Ordnern werden angezeigt.",
+      "reveal": "Im Finder zeigen",
+      "reasons": {
+        "permission": {
+          "title": "Nur für den Eigentümer",
+          "why": "Nur der Eigentümer (meist root, das Systemverwalterkonto) darf diese Ordner öffnen. Festplattenvollzugriff ändert nichts am Eigentümer, keine App-Berechtigung öffnet sie."
+        },
+        "protected": {
+          "title": "Von macOS geschützt",
+          "why": "Der Systemintegritätsschutz oder macOS-Datenschutzregeln sperren diese Ordner auch für Apps mit Festplattenvollzugriff."
+        },
+        "missing": {
+          "title": "Existiert nicht mehr",
+          "why": "Diese Ordner wurden nach dem Scan entfernt oder umbenannt."
+        },
+        "other": {
+          "title": "Andere Fehler",
+          "why": "Das Lesen schlug aus einem anderen Grund fehl (z. B. ein getrenntes Laufwerk)."
+        }
+      }
+    },
+    "measure": {
+      "label": "Sortieren nach",
+      "disk": "Auf dem Mac",
+      "cloud": "In der Cloud",
+      "cloudOnly_one": "{{formatted}} Cloud-Ordner nicht geladen",
+      "cloudOnly_other": "{{formatted}} Cloud-Ordner nicht geladen",
+      "cloudOnlyHint": "Ihr Inhalt wird nicht gezählt. Scanne den Cloud-Ordner über die Tasten oben, um ihn einzubeziehen."
+    },
+    "columns": {
+      "label": "Ordner nach Größe, Spalte für Spalte",
+      "hint": "Scrollen: Zoom · Umschalt+Scrollen: seitlich · mittlere Taste: ziehen · Doppelklick: öffnen",
+      "items_one": "{{count}} Objekt",
+      "items_other": "{{count}} Objekte"
     }
   },
   "apps": {
@@ -576,6 +693,18 @@
   "dialog": {
     "cancel": "Abbrechen",
     "moveToTrash": "In den Papierkorb legen",
+    "deleteImmediately": "Sofort löschen",
     "ok": "OK"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "Ordnergröße aus dem letzten Größenscan",
+      "stale": "Ordner hat sich seit dem letzten Größenscan geändert; die Größe ist evtl. veraltet",
+      "incomplete": "Einige Ordner darin konnten nicht gelesen werden; die tatsächliche Größe kann größer sein"
+    },
+    "cloud": {
+      "online": "Nur in der Cloud: belegt auf diesem Mac kaum Platz",
+      "partial": "Cloud-Objekt: der belegte Platz hängt davon ab, was geladen ist"
+    }
   }
 }

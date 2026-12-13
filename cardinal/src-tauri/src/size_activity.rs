@@ -4,10 +4,23 @@ mod tests {
     use std::time::{Duration, Instant};
 
     #[test]
-    fn selected_tab_has_fifteen_seconds_background_grace() {
+    fn maintenance_allows_scans_outside_the_size_view() {
         let now = Instant::now();
         let mut gate = SizeActivity::default();
-        gate.foreground = true;
+        assert!(!gate.allowed(now));
+        gate.maintenance = Some(Maintenance::Idle);
+        assert!(gate.allowed(now));
+        gate.maintenance = None;
+        assert!(!gate.allowed(now));
+    }
+
+    #[test]
+    fn selected_tab_has_fifteen_seconds_background_grace() {
+        let now = Instant::now();
+        let mut gate = SizeActivity {
+            foreground: true,
+            ..Default::default()
+        };
         assert!(!gate.allowed(now));
         gate.selected = true;
         assert!(gate.allowed(now));
@@ -23,8 +36,10 @@ mod tests {
     #[test]
     fn repeated_background_events_cannot_extend_grace() {
         let now = Instant::now();
-        let mut gate = SizeActivity::default();
-        gate.selected = true;
+        let mut gate = SizeActivity {
+            selected: true,
+            ..Default::default()
+        };
         assert!(!gate.allowed(now));
         gate.set_foreground(true, now);
         gate.set_foreground(false, now);
@@ -35,8 +50,10 @@ mod tests {
     #[test]
     fn gate_timer_expires_at_fifteen_seconds_and_focus_cancels_deadline() {
         let now = Instant::now();
-        let mut gate = SizeActivity::default();
-        gate.selected = true;
+        let mut gate = SizeActivity {
+            selected: true,
+            ..Default::default()
+        };
         gate.set_foreground(true, now);
         assert_eq!(gate.remaining(now), None);
         gate.set_foreground(false, now);
@@ -54,10 +71,21 @@ use std::time::{Duration, Instant};
 
 pub(crate) const BACKGROUND_GRACE: Duration = Duration::from_secs(15);
 
+/// Scans allowed outside the size view: the rare background refresh that keeps folder sizes
+/// in search results current, and a refresh the user asked for from the status bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Maintenance {
+    /// Started only while the user is away and the machine is quiet; paused when they return.
+    Idle,
+    /// Requested by the user; runs to completion.
+    Manual,
+}
+
 #[derive(Default)]
 pub(crate) struct SizeActivity {
     pub selected: bool,
     pub foreground: bool,
+    pub maintenance: Option<Maintenance>,
     background_since: Option<Instant>,
 }
 
@@ -73,6 +101,10 @@ impl SizeActivity {
     }
 
     pub fn allowed(&self, now: Instant) -> bool {
+        self.maintenance.is_some() || self.selected_view_allowed(now)
+    }
+
+    fn selected_view_allowed(&self, now: Instant) -> bool {
         self.selected
             && (self.foreground
                 || self

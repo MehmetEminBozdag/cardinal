@@ -16,6 +16,8 @@ import { useFrozenViewport } from '../hooks/useFrozenViewport';
 import type { SearchResultItem } from '../types/search';
 import type { SlabIndex } from '../types/slab';
 import { useIconViewport } from '../hooks/useIconViewport';
+import { useMarqueeSelection } from '../hooks/useMarqueeSelection';
+import type { MarqueeCallbacks } from '../hooks/useMarqueeSelection';
 
 export type VirtualListHandle = {
   scrollToTop: () => void;
@@ -31,6 +33,8 @@ type VirtualListProps = {
   // Visible ordering/version token; drives viewport/icon hydration refreshes and frozen-view
   // transitions even when the underlying row payloads are unchanged.
   displayedResultsVersion: number;
+  // Changes when row extras (folder sizes) were re-measured; visible rows re-fetch quietly.
+  rowDataRefreshKey?: string | number;
   rowHeight: number;
   overscan: number;
   renderRow: (
@@ -39,7 +43,7 @@ type VirtualListProps = {
     rowStyle: CSSProperties,
   ) => React.ReactNode;
   onScrollSync: (scrollLeft: number) => void;
-};
+} & MarqueeCallbacks;
 
 // Virtualized list with lazy row hydration plus a short-lived frozen viewport during
 // result-set swaps so the old screen stays visible until the next viewport is ready.
@@ -48,10 +52,14 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     results,
     dataResultsVersion,
     displayedResultsVersion,
+    rowDataRefreshKey = 0,
     rowHeight,
     overscan,
     renderRow,
     onScrollSync,
+    onMarqueeStart,
+    onMarqueeChange,
+    onBackgroundMouseDown,
   },
   ref,
 ) {
@@ -67,7 +75,11 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   const rowCount = results.length;
 
   // ----- data loader -----
-  const { cache, ensureRangeLoaded } = useDataLoader(results, dataResultsVersion);
+  const { cache, ensureRangeLoaded } = useDataLoader(
+    results,
+    dataResultsVersion,
+    rowDataRefreshKey,
+  );
 
   // Virtualized height powers the scrollbar math
   const totalHeight = rowCount * rowHeight;
@@ -81,7 +93,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     rowCount && viewportHeight
       ? Math.min(rowCount - 1, Math.ceil((scrollTop + viewportHeight) / rowHeight) + overscan - 1)
       : -1;
-  useIconViewport({ results, resultsVersion: displayedResultsVersion, start, end });
+  useIconViewport({ results, resultsVersion: displayedResultsVersion, start, end, cache });
 
   // Clamp scroll updates so callers cannot push the viewport outside legal bounds
   const updateScrollAndRange = useCallback(
@@ -94,6 +106,21 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     },
     [maxScrollTop],
   );
+
+  const scrollBy = useCallback(
+    (delta: number) => updateScrollAndRange((prev) => prev + delta),
+    [updateScrollAndRange],
+  );
+  const { onMouseDown: handleMarqueeMouseDown, marqueeRect } = useMarqueeSelection({
+    containerRef,
+    rowHeight,
+    rowCount,
+    scrollTop,
+    scrollBy,
+    onMarqueeStart,
+    onMarqueeChange,
+    onBackgroundMouseDown,
+  });
 
   // ----- event handlers -----
   // Normalise wheel deltas (line/page vs pixel) for consistent vertical scrolling
@@ -125,7 +152,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   // Ensure the data cache stays warm for the active window
   useEffect(() => {
     if (end >= start) ensureRangeLoaded(start, end);
-  }, [start, end, ensureRangeLoaded, displayedResultsVersion]);
+  }, [start, end, ensureRangeLoaded, displayedResultsVersion, rowDataRefreshKey]);
 
   // Track container height changes so virtualization recalculates the viewport
   useLayoutEffect(() => {
@@ -255,6 +282,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
       ref={containerRef}
       className="virtual-list"
       onWheel={handleWheel}
+      onMouseDown={handleMarqueeMouseDown}
       role="list"
       aria-rowcount={rowCount}
     >
@@ -269,6 +297,18 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
           </div>
         ) : null}
       </div>
+      {marqueeRect ? (
+        <div
+          className="virtual-list-marquee"
+          aria-hidden="true"
+          style={{
+            left: marqueeRect.left,
+            top: marqueeRect.top,
+            width: marqueeRect.width,
+            height: marqueeRect.height,
+          }}
+        />
+      ) : null}
       <Scrollbar
         totalHeight={totalHeight}
         viewportHeight={viewportHeight}

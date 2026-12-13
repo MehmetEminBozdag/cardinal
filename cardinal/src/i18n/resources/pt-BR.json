@@ -79,10 +79,39 @@
     "copyPaths": "Copiar caminhos",
     "resetColumnWidths": "Redefinir larguras das colunas",
     "moveToTrash_one": "Mover para o Lixo...",
+    "moveToTrash_many": "Mover {{count}} itens para o Lixo...",
+    "moveToTrash_zero": "Mover {{count}} itens para o Lixo...",
     "moveToTrash_other": "Mover {{count}} itens para o Lixo...",
     "confirmTrash_one": "Mover o item selecionado para o Lixo?",
+    "confirmTrash_many": "Mover {{count}} itens selecionados para o Lixo?",
+    "confirmTrash_zero": "Mover {{count}} itens selecionados para o Lixo?",
     "confirmTrash_other": "Mover {{count}} itens selecionados para o Lixo?",
-    "trashFailed": "O item não pôde ser movido para o Lixo."
+    "trashFailed": "O item não pôde ser movido para o Lixo.",
+    "confirmDelete_one": "Apagar imediatamente o item selecionado? Esta ação não pode ser desfeita.",
+    "confirmDelete_many": "Apagar imediatamente {{count}} itens selecionados? Esta ação não pode ser desfeita.",
+    "confirmDelete_zero": "Apagar imediatamente {{count}} itens selecionados? Esta ação não pode ser desfeita.",
+    "confirmDelete_other": "Apagar imediatamente {{count}} itens selecionados? Esta ação não pode ser desfeita.",
+    "deleteFailed": "Não foi possível apagar o item.",
+    "openWith": "Abrir com",
+    "openWithDefault": "{{name}} (padrão)",
+    "removeDownload": "Remover download (manter na nuvem)",
+    "removeDownloadFailed_one": "Não foi possível remover a cópia local.",
+    "removeDownloadFailed_many": "Não foi possível remover as cópias locais de {{count}} itens.",
+    "removeDownloadFailed_zero": "Não foi possível remover as cópias locais de {{count}} itens.",
+    "removeDownloadFailed_other": "Não foi possível remover as cópias locais de {{count}} itens.",
+    "trashCloud_one": "Apagar em todo lugar (para a lixeira da nuvem)…",
+    "trashCloud_many": "Apagar {{count}} itens em todo lugar (para a lixeira da nuvem)…",
+    "trashCloud_zero": "Apagar {{count}} itens em todo lugar (para a lixeira da nuvem)…",
+    "trashCloud_other": "Apagar {{count}} itens em todo lugar (para a lixeira da nuvem)…",
+    "confirmTrashCloud_one": "Apagar o item da nuvem deste Mac e da nuvem? O serviço o mantém na lixeira dele (Google Drive: 30 dias), de onde pode ser restaurado.",
+    "confirmTrashCloud_many": "Apagar {{count}} itens da nuvem deste Mac e da nuvem? O serviço os mantém na lixeira dele (Google Drive: 30 dias), de onde podem ser restaurados.",
+    "confirmTrashCloud_zero": "Apagar {{count}} itens da nuvem deste Mac e da nuvem? O serviço os mantém na lixeira dele (Google Drive: 30 dias), de onde podem ser restaurados.",
+    "confirmTrashCloud_other": "Apagar {{count}} itens da nuvem deste Mac e da nuvem? O serviço os mantém na lixeira dele (Google Drive: 30 dias), de onde podem ser restaurados.",
+    "confirmDeleteCloud_one": "Apagar imediatamente o item da nuvem? Ele também é apagado da nuvem; manter uma cópia na lixeira depende do serviço.",
+    "confirmDeleteCloud_many": "Apagar imediatamente {{count}} itens da nuvem? Eles também são apagados da nuvem; manter uma cópia na lixeira depende do serviço.",
+    "confirmDeleteCloud_zero": "Apagar imediatamente {{count}} itens da nuvem? Eles também são apagados da nuvem; manter uma cópia na lixeira depende do serviço.",
+    "confirmDeleteCloud_other": "Apagar imediatamente {{count}} itens da nuvem? Eles também são apagados da nuvem; manter uma cópia na lixeira depende do serviço.",
+    "rescanFolder": "Verificar novamente (com subpastas)"
   },
   "statusBar": {
     "tabs": {
@@ -110,10 +139,19 @@
     "searchLabel": "Busca:",
     "resultsUnavailable": "—",
     "resultsCount_one": "{{formatted}} resultado",
+    "resultsCount_many": "{{formatted}} resultados",
+    "resultsCount_zero": "{{formatted}} resultados",
     "resultsCount_other": "{{formatted}} resultados",
     "duration": "{{value}} ms",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "Resultados • Duração"
+    "resultsTitle": "Resultados • Duração",
+    "folderSizes": {
+      "label": "Tamanhos de pastas:",
+      "hint": "Tempo desde a última verificação completa. O Cardinal verifica novamente uma vez por dia com o Mac ocioso.",
+      "scanning": "verificando…",
+      "never": "ainda não verificado",
+      "refresh": "Verificar novamente agora"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +220,46 @@
     },
     "save": "Salvar",
     "reset": "Restaurar padrões",
-    "close": "Fechar"
+    "close": "Fechar",
+    "behavior": {
+      "title": "Comportamento",
+      "liveSearchRefresh": {
+        "label": "Atualizar resultados em tempo real",
+        "hint": "Repete a busca atual quando arquivos são adicionados, renomeados ou removidos."
+      },
+      "folderSizesInSearch": {
+        "label": "Tamanho das pastas na busca",
+        "hint": "Mostra o tamanho medido das pastas na coluna “Tamanho” (⏳ = pasta alterada após a medição)."
+      },
+      "fadeCloudItems": {
+        "label": "Atenuar itens da nuvem",
+        "hint": "Reduz a opacidade dos arquivos e das pastas da nuvem que ainda não foram baixados por completo neste Mac."
+      },
+      "dailySizeRefresh": {
+        "label": "Atualizar o tamanho das pastas diariamente",
+        "hint": "Recalcula o tamanho das pastas uma vez por dia quando o Mac está ocioso e com pouca atividade."
+      },
+      "sizeScanFresh": {
+        "label": "Reutilizar verificações recentes",
+        "hint": "Se uma pasta foi verificada nesse intervalo, a verificação não se repete ao abrir a pasta.",
+        "options": {
+          "0": "Verificar sempre",
+          "15": "15 minutos",
+          "60": "1 hora",
+          "360": "6 horas",
+          "1440": "1 dia"
+        }
+      },
+      "sizeUnits": {
+        "label": "Unidades de tamanho",
+        "hint": "O Finder usa unidades decimais. As unidades binárias se baseiam em múltiplos de 1024 bytes.",
+        "decimal": "Decimal (1 KB = 1000 B)",
+        "binary": "Binário (1 KiB = 1024 B)"
+      },
+      "defaultSizeView": {
+        "label": "Visualização inicial da aba “Tamanhos”"
+      }
+    }
   },
   "language": {
     "label": "Idioma",
@@ -305,6 +382,12 @@
         "completed": "Mover {{count}} itens",
         "failed": "Falha ao mover {{count}} itens"
       },
+      "delete": "Apagar Imediatamente",
+      "deleteStates": {
+        "running": "Apagando {{count}} itens",
+        "completed": "{{count}} itens apagados",
+        "failed": "Falha ao apagar {{count}} itens"
+      },
       "running": "Em execução",
       "paused": "Pausa",
       "pauseIndexing": "Pausar a indexação",
@@ -318,40 +401,60 @@
         "empty": "Nenhuma operação de Lixo registrada ainda.",
         "reveal": "Mostrar arquivo de registro no Finder",
         "items_one": "{{count}} item",
+        "items_many": "{{count}} itens",
+        "items_zero": "{{count}} itens",
         "items_other": "{{count}} itens",
         "failed_one": "{{count}} falhou",
+        "failed_many": "{{count}} falharam",
+        "failed_zero": "{{count}} falharam",
         "failed_other": "{{count}} falharam",
         "toTrash": "no Lixo como “{{name}}”",
         "receipts_one": "{{count}} recibo de instalação esquecido",
+        "receipts_many": "{{count}} recibos de instalação esquecidos",
+        "receipts_zero": "{{count}} recibos de instalação esquecidos",
         "receipts_other": "{{count}} recibos de instalação esquecidos",
         "sources": {
           "contextMenu": "Mover para o Lixo",
           "appUninstall": "Desinstalação de app",
-          "orphans": "Resíduos órfãos"
+          "orphans": "Resíduos órfãos",
+          "permanentDelete": "Apagar Imediatamente"
         }
       }
     }
   },
   "sizes": {
     "smallFiles_one": "{{formatted}} arquivo pequeno (< 1 MB)",
+    "smallFiles_many": "{{formatted}} arquivos pequenos (< 1 MB)",
+    "smallFiles_zero": "{{formatted}} arquivos pequenos (< 1 MB)",
     "smallFiles_other": "{{formatted}} arquivos pequenos (< 1 MB)",
     "unreadable_one": "{{formatted}} pasta não pôde ser lida — conceda Acesso Total ao Disco",
+    "unreadable_many": "{{formatted}} pastas não puderam ser lidas — conceda Acesso Total ao Disco",
+    "unreadable_zero": "{{formatted}} pastas não puderam ser lidas — conceda Acesso Total ao Disco",
     "unreadable_other": "{{formatted}} pastas não puderam ser lidas — conceda Acesso Total ao Disco",
-    "unreadableItem_one": "{{count}} subpasta não pôde ser lida",
-    "unreadableItem_other": "{{count}} subpastas não puderam ser lidas",
+    "unreadableProtected_one": "Não foi possível ler {{formatted}} pasta protegida",
+    "unreadableProtected_many": "Não foi possível ler {{formatted}} pastas protegidas",
+    "unreadableProtected_zero": "Não foi possível ler {{formatted}} pastas protegidas",
+    "unreadableProtected_other": "Não foi possível ler {{formatted}} pastas protegidas",
     "breadcrumbs": "Caminho da pasta",
     "roots": {
       "label": "Local a analisar",
       "home": "Pasta pessoal",
       "disk": "Disco inteiro",
       "pathPlaceholder": "Caminho da pasta a analisar…",
-      "scan": "Analisar"
+      "scan": "Analisar",
+      "cloudHint": "Ao verificar uma pasta da nuvem, pastas não baixadas também são listadas (nomes e tamanhos, não o conteúdo) para saber o tamanho na nuvem.",
+      "stop": "Parar",
+      "stopHint": "Parar esta verificação; o que foi medido é mantido",
+      "remove": "Remover {{path}} da lista",
+      "add": "+ Adicionar",
+      "addHint": "Fixar o caminho digitado (ou a pasta exibida) ao lado de Início e Disco inteiro"
     },
     "modes": {
       "label": "Visualização",
       "list": "Lista",
       "treemap": "Treemap",
-      "suggestions": "Sugestões"
+      "suggestions": "Sugestões",
+      "columns": "Colunas"
     },
     "actions": {
       "up": "Pasta superior",
@@ -370,10 +473,11 @@
       "idle": "Escolha um local para medir o tamanho das pastas.",
       "scanning": "Analisando {{path}} — {{files}} arquivos, {{size}}",
       "ready": "{{files}} arquivos · {{size}}",
-      "fromSnapshot": "da sessão anterior, atualizando",
+      "scannedAgo": "verificado {{ago}}",
       "scanTime": "analisado em {{seconds}} s",
       "live": "ao vivo",
-      "updating": "atualizando…"
+      "updating": "atualizando…",
+      "partial": "parada antes — algumas pastas mostram tamanhos antigos"
     },
     "suggestions": {
       "empty": "Nenhum cache ou pasta temporária conhecida acima de 50 MB. Analise sua pasta pessoal.",
@@ -497,11 +601,58 @@
       "trash": "Lixo: {{size}}",
       "hint": "Livre agora: {{now}}. O valor do Finder também conta o espaço purgável.",
       "trashHint": "Itens movidos para o Lixo só liberam espaço quando ele é esvaziado."
+    },
+    "unreadableSelf": "Esta pasta não pôde ser lida",
+    "unreadableDialog": {
+      "title": "Pastas que não puderam ser lidas",
+      "close": "Fechar",
+      "intro": "A verificação de tamanho ignora estas pastas; o conteúdo delas não é contado. Clique num caminho para mostrá-lo no Finder.",
+      "loading": "Carregando…",
+      "truncated": "Mostrando {{shown}} de {{total}} pastas.",
+      "reveal": "Mostrar no Finder",
+      "reasons": {
+        "permission": {
+          "title": "Somente o proprietário",
+          "why": "Somente o proprietário (geralmente root, a conta de administração do sistema) pode abrir estas pastas. O Acesso Total ao Disco não muda o proprietário; nenhuma permissão de app as abre."
+        },
+        "protected": {
+          "title": "Protegidas pelo macOS",
+          "why": "A Proteção da Integridade do Sistema ou as regras de privacidade do macOS bloqueiam estas pastas mesmo com Acesso Total ao Disco."
+        },
+        "missing": {
+          "title": "Não existem mais",
+          "why": "Estas pastas foram removidas ou renomeadas após a verificação."
+        },
+        "other": {
+          "title": "Outros erros",
+          "why": "A leitura falhou por outro motivo (por exemplo, um disco desconectado)."
+        }
+      }
+    },
+    "measure": {
+      "label": "Ordenar por",
+      "disk": "No disco",
+      "cloud": "Na nuvem",
+      "cloudOnly_one": "{{formatted}} pasta da nuvem não baixada",
+      "cloudOnly_many": "{{formatted}} pastas da nuvem não baixadas",
+      "cloudOnly_zero": "{{formatted}} pastas da nuvem não baixadas",
+      "cloudOnly_other": "{{formatted}} pastas da nuvem não baixadas",
+      "cloudOnlyHint": "O conteúdo delas não é contado. Verifique a pasta da nuvem pelos botões acima para incluí-lo."
+    },
+    "columns": {
+      "label": "Pastas por tamanho, coluna a coluna",
+      "hint": "Rolar: zoom · Shift+rolar: lateral · botão do meio: arrastar · clique duplo: abrir",
+      "items_one": "{{count}} item",
+      "items_many": "{{count}} itens",
+      "items_zero": "{{count}} itens",
+      "items_other": "{{count}} itens"
     }
   },
   "apps": {
     "listLabel": "Apps instalados",
     "count_one": "{{formatted}} app",
+    "count_many": "{{formatted}} apps",
+    "count_zero": "{{formatted}} apps",
     "count_other": "{{formatted}} apps",
     "loading": "Listando apps…",
     "running": "aberto",
@@ -534,17 +685,27 @@
     "reveal": "Mostrar no Finder",
     "receiptsTitle": "Recibos de instalação (esquecidos após a remoção)",
     "selected_one": "{{count}} item ({{leftovers}} resíduos) · {{size}}",
+    "selected_many": "{{count}} itens ({{leftovers}} resíduos) · {{size}}",
+    "selected_zero": "{{count}} itens ({{leftovers}} resíduos) · {{size}}",
     "selected_other": "{{count}} itens ({{leftovers}} resíduos) · {{size}}",
     "adminCount_one": "{{count}} requer privilégios de administrador",
+    "adminCount_many": "{{count}} requerem privilégios de administrador",
+    "adminCount_zero": "{{count}} requerem privilégios de administrador",
     "adminCount_other": "{{count}} requerem privilégios de administrador",
     "removing": "Movendo para o Lixo…",
     "remove": "Mover para o Lixo ({{size}})",
     "confirm": {
       "title_one": "Remover {{name}}? {{count}} item ({{size}}) será movido para o Lixo.",
+      "title_many": "Remover {{name}}? {{count}} itens ({{size}}) serão movidos para o Lixo.",
+      "title_zero": "Remover {{name}}? {{count}} itens ({{size}}) serão movidos para o Lixo.",
       "title_other": "Remover {{name}}? {{count}} itens ({{size}}) serão movidos para o Lixo.",
       "more_one": "…e mais {{count}}",
+      "more_many": "…e mais {{count}}",
+      "more_zero": "…e mais {{count}}",
       "more_other": "…e mais {{count}}",
       "admin_one": "{{count}} item requer privilégios de administrador; o macOS pedirá sua senha.",
+      "admin_many": "{{count}} itens requerem privilégios de administrador; o macOS pedirá sua senha.",
+      "admin_zero": "{{count}} itens requerem privilégios de administrador; o macOS pedirá sua senha.",
       "admin_other": "{{count}} itens requerem privilégios de administrador; o macOS pedirá sua senha.",
       "trashNote": "Nada é apagado permanentemente; esvazie o Lixo para liberar espaço."
     },
@@ -553,8 +714,12 @@
     },
     "report": {
       "moved_one": "{{count}} item movido para o Lixo.",
+      "moved_many": "{{count}} itens movidos para o Lixo.",
+      "moved_zero": "{{count}} itens movidos para o Lixo.",
       "moved_other": "{{count}} itens movidos para o Lixo.",
       "receipts_one": "{{count}} recibo de instalação esquecido.",
+      "receipts_many": "{{count}} recibos de instalação esquecidos.",
+      "receipts_zero": "{{count}} recibos de instalação esquecidos.",
       "receipts_other": "{{count}} recibos de instalação esquecidos.",
       "adminCancelled": "Acesso de administrador cancelado; os itens que o exigiam ficaram no lugar.",
       "emptyTrash": "Esvazie o Lixo para liberar espaço."
@@ -562,20 +727,38 @@
     "orphans": {
       "title": "Resíduos órfãos",
       "subtitle_one": "{{count}} app desinstalado",
+      "subtitle_many": "{{count}} apps desinstalados",
+      "subtitle_zero": "{{count}} apps desinstalados",
       "subtitle_other": "{{count}} apps desinstalados",
       "scanning": "Procurando resíduos de apps removidos…",
       "empty": "Nenhum resíduo de apps desinstalados foi encontrado.",
       "note": "Parecem pertencer a apps que não estão mais instalados. Nada vem pré-selecionado: confira cada item (↗ mostra no Finder) e selecione só o que reconhecer.",
       "selectGroup": "Selecionar grupo",
       "selected_one": "{{count}} item · {{size}}",
+      "selected_many": "{{count}} itens · {{size}}",
+      "selected_zero": "{{count}} itens · {{size}}",
       "selected_other": "{{count}} itens · {{size}}",
       "confirmTitle_one": "Mover {{count}} resíduo ({{size}}) de apps desinstalados para o Lixo?",
+      "confirmTitle_many": "Mover {{count}} resíduos ({{size}}) de apps desinstalados para o Lixo?",
+      "confirmTitle_zero": "Mover {{count}} resíduos ({{size}}) de apps desinstalados para o Lixo?",
       "confirmTitle_other": "Mover {{count}} resíduos ({{size}}) de apps desinstalados para o Lixo?"
     }
   },
   "dialog": {
     "cancel": "Cancelar",
     "moveToTrash": "Mover para o Lixo",
+    "deleteImmediately": "Apagar Imediatamente",
     "ok": "OK"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "Tamanho da pasta da última verificação",
+      "stale": "A pasta mudou desde a última verificação; o tamanho pode estar desatualizado",
+      "incomplete": "Algumas pastas internas não puderam ser lidas; o tamanho real pode ser maior"
+    },
+    "cloud": {
+      "online": "Somente na nuvem: quase não ocupa espaço neste Mac",
+      "partial": "Item da nuvem: o espaço ocupado depende do que foi baixado"
+    }
   }
 }

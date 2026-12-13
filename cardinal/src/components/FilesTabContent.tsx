@@ -9,6 +9,7 @@ import type { VirtualListHandle } from './VirtualList';
 import type { SearchResultItem } from '../types/search';
 import type { SlabIndex } from '../types/slab';
 import type { SortKey, SortState } from '../types/sort';
+import type { MarqueeCallbacks } from '../hooks/useMarqueeSelection';
 
 type FilesTabContentProps = {
   headerRef: React.Ref<HTMLDivElement>;
@@ -24,6 +25,8 @@ type FilesTabContentProps = {
   dataResultsVersion: number;
   // Bumps when visible ordering changes; VirtualList uses it for viewport-dependent refresh work.
   displayedResultsVersion: number;
+  // Changes after a folder size scan so rows pick up new folder sizes without a reset.
+  rowDataRefreshKey?: string | number;
   rowHeight: number;
   overscan: number;
   renderRow: (
@@ -37,7 +40,7 @@ type FilesTabContentProps = {
   sortDisabled: boolean;
   isSortKeyDisabled: (sortKey: SortKey) => boolean;
   sortDisabledTooltip: string | null;
-};
+} & MarqueeCallbacks;
 
 export function FilesTabContent({
   headerRef,
@@ -51,6 +54,7 @@ export function FilesTabContent({
   results,
   dataResultsVersion,
   displayedResultsVersion,
+  rowDataRefreshKey,
   rowHeight,
   overscan,
   renderRow,
@@ -60,6 +64,9 @@ export function FilesTabContent({
   sortDisabled,
   isSortKeyDisabled,
   sortDisabledTooltip,
+  onMarqueeStart,
+  onMarqueeChange,
+  onBackgroundMouseDown,
 }: FilesTabContentProps): React.JSX.Element {
   return (
     <div className="scroll-area">
@@ -87,10 +94,14 @@ export function FilesTabContent({
             results={results}
             dataResultsVersion={dataResultsVersion}
             displayedResultsVersion={displayedResultsVersion}
+            rowDataRefreshKey={rowDataRefreshKey}
             rowHeight={rowHeight}
             overscan={overscan}
             renderRow={renderRow}
             onScrollSync={onScrollSync}
+            onMarqueeStart={onMarqueeStart}
+            onMarqueeChange={onMarqueeChange}
+            onBackgroundMouseDown={onBackgroundMouseDown}
           />
         )}
       </div>

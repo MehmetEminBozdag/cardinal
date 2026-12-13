@@ -1,4 +1,4 @@
-//! Persistent log of Move to Trash operations.
+//! Persistent log of Move to Trash and Delete Immediately operations.
 //!
 //! Every trash operation (context menu, app uninstall, orphaned leftovers) is
 //! appended as one JSON line to `file-operations.jsonl` in the app's log dir,
@@ -49,6 +49,8 @@ pub enum Source {
     ContextMenu,
     AppUninstall,
     Orphans,
+    /// "Delete Immediately" (Cmd+Option+Backspace): removed without going through the Trash.
+    PermanentDelete,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

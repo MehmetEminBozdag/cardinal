@@ -137,10 +137,14 @@ export const initializeTauriEventRuntime = (): Promise<void> => {
       }).catch((error) => {
         console.error('Failed to register quicklook-keydown listener', error);
       }),
-      getCurrentWindow()
-        .onDragDropEvent((event) => {
-          emit(windowDragDropListeners, event);
-        })
+      // `getCurrentWindow()` throws synchronously outside a Tauri webview; keep that from
+      // rejecting the whole runtime initialisation.
+      Promise.resolve()
+        .then(() =>
+          getCurrentWindow().onDragDropEvent((event) => {
+            emit(windowDragDropListeners, event);
+          }),
+        )
         .catch((error) => {
           console.error('Failed to register drag-drop listener', error);
         }),

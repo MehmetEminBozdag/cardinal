@@ -1,3 +1,139 @@
+## [2026-12-14] Çoklu seçimde silme onayı sayıyı veya bulut uyarısını göstermiyordu
+
+Sebep: Rusça ve Ukraynacada 21 sayısı da tekil biçimi seçiyor. Bazı çoğul biçimleri eksik olduğu için metin İngilizceye dönüyordu. Bulut uyarısı yalnızca tüm yollar buluttaysa gösteriliyordu.
+
+Çözüm: Dile özgü sayı biçimleri eklendi. Tek onay penceresinde yerel ve bulut öğelerinin sayıları ayrı gösteriliyor. Güncelleme menüsü de bu sürümle birlikte fork yayınını açıyor.
+
+Kural: Desteklenen dillerde çeviri motoruyla 0, 1, 2, 3, 5, 11, 21 ve bir milyon öğeyi dene. Karışık seçimde iptalin iki işlemi de engellediğini doğrula.
+
+## [2026-12-14] Davranış ayarları 13 dilde İngilizce görünüyordu
+
+Sebep: Çeviri testi yalnız seçilmiş anahtarları denetliyordu. Davranış ayarları, bazı menü öğeleri ve sonuç sayaçları kapsam dışındaydı.
+
+Çözüm: Eksik çeviriler tamamlandı. Test, uygulamada kayıtlı tüm dil paketlerini doğrudan karşılaştırıyor.
+
+Kural: Yeni arayüz metinleri için tüm dillerde hem anahtarı hem değişkenleri kontrol et.
+
+## [2026-12-14] Yeniden tarama sonrası ilk sıralama tüm dosyaları yeniden okuyordu
+
+Sebep: İlk indeksleme boyut ve tarihleri alıyor, elle veya olaylarla başlayan yeniden tarama bu alanları boş bırakıyordu. İlk sıralamada her eksik kayıt için yol oluşturulup dosya sistemi sorgulanıyordu.
+
+Çözüm: Masaüstündeki iki tarama yolu aynı indeks kurucuyu kullanıyor. macOS toplu dosya bilgisi okumasını desteklemeyen klasörlerde normal tarama devam ediyor.
+
+Kural: İlk tarama ve yenilemede aynı alanların dolduğunu doğrula. İptal edilen sonuç mevcut indeksi değiştirmemeli.
+
+## [2026-12-14] Klasörlerin gösterilen boyutu sıralamaya katılmıyordu
+
+Sebep: Dosya indeksinde klasör boyutu -1. Liste ayrı boyut ağacındaki ölçümü gösterirken sıralama yalnız indeks değerini kullanıyordu.
+
+Çözüm: Boyut gösterimi açıksa mevcut ölçümleri dizinlerle eşleştir. Ölçümü bulunmayan klasörün eski davranışını koru. Sıralama yeni bir disk taraması başlatmaz.
+
+Kural: Aynı adla farklı konumlarda bulunan klasörleri, ölçülmeyen klasörü ve dosyaları birlikte test et.
+
+## [2026-12-14] Satırların görünmesi simgeleri bekliyor, hata alan satır yeniden yüklenemiyordu
+
+Sebep: Satır yanıtında macOS simgeleri sırayla üretiliyordu. Hatalı istek yükleniyor işaretini bırakıyor, eski istek yeni sorgunun işaretini silebiliyordu. Sıralama hatası da önceki sorgunun satırlarını ekranda bırakabiliyordu.
+
+Çözüm: Simgeler görünür aralığa göre ayrı işçilerde hazırlanıyor. İstekler yalnız kendi sürümlerini güncelliyor. Sıralama başarısız olursa güncel liste korunuyor.
+
+Kural: İlk satır gecikmesini WebView üzerinden ölç. Önbellekteki simgeler, eski yanıtlar ve başarısız isteklerden sonra tekrar yükleme için test çalıştır.
+
+## [2026-12-12] Arayuz izleyicisi pencere gorunmezken sayfayi yeniden yukluyordu (370 kez)
+
+Sebep: `renderer_watchdog` 60 sn kalp atisi gelmezse webview'i yeniden yukluyor. "Gorunur" kontrolu yalnizca `is_visible && !minimized` idi; baska pencerelerin arkasinda, baska Space'te ya da ekran kilitliyken macOS web icerigini askiya aldigi icin kalp atisi gelmiyor ve sayfa yeniden yukleniyordu (`renderer-health.log`'da 370 kayit, 15-40 dk'da bir). Her yukleme acik sekmeyi, aramayi ve boyut gorunumunu sifirliyordu.
+
+Cozum: Pencere `NSWindow.occlusionState` ile ekranda degilse gizli sayilir; ana is parcacigi 2 sn icinde cevap vermezse gorunur sayilir (gercek donma yine kurtarilir).
+
+Kural: macOS'ta "pencere gorunur mu" icin `is_visible` yetmez; askiya alinan web icerigine bagli zaman asimlari occlusion durumunu da kontrol eder.
+
+## [2026-12-12] Boyut ekraninda Drive'a her geciste yeniden tarama
+
+Sebep: Agacta tek kok tutuluyor. Ev klasoru agacinda Drive'a tiklayinca bulut taramasi Ev agacinin icine asilaniyor, kok Ev olarak kaliyordu. Arayuz yeniden kullanim icin "kok bir bulut klasoru mu" diye baktigindan Drive her tiklamada yeniden taraniyordu. Ev yeniden taranirken de Drive'in bulut olcumu siliniyordu; ilgisiz bir koke gecince onceki agac tamamen kayboluyordu.
+
+Cozum: Motor bulut taramasi yapilan klasorleri zamaniyla tutar (`cloud_scans`, snapshot v4'e yazilir). Duz tarama bunlari geri asilar; bulut klasorunun icindeki tazeleme bulut taramasi olarak kalir. Ilgisiz bir koke geciste onceki agac rafta tutulur. Yeniden kullanim karari artik backend'de (`start_size_scan` -> reused/started/refused).
+
+Kural: "Bu klasor taze mi" karari agacin kokune degil, o klasoru olcen taramaya (zaman + bulut mu) bakilarak verilir; karar tek yerde (motor) olur.
+
+## [2026-12-12] Boyuta gore siralayinca menu acilmiyor, satirlar bos; arama gec geliyor
+
+Sebep: (1) Kucuk resim (QuickLook) isleri rayon global havuzunda calisiyordu; bulut filtresi `"Google Drive"` (bosluklu) arıyordu ama yol `CloudStorage/GoogleDrive-...`. Buyuk Drive dosyalarinin basligini okumak indirmeyi tetikleyip 12 is parcacigini kilitledi; ayni havuzu kullanan dugum/arama isleri ve onlari bekleyen 8 tokio isci tikandi (`sample` ile goruldu). (2) Tam disk boyut taramasi da global rayon havuzunda tum cekirdeklerle calisip aramayla yarisiyordu.
+
+Cozum: Kucuk resimler ayri 3 is parcacikli havuzda, eskiyen istekler atlanir, bulut kokleri + SF_DATALESS/partial durumu filtrelenir. Boyut taramalari kendi havuzunda (cekirdeklerin yarisi, QOS_CLASS_UTILITY).
+
+Kural: Yavas/IO bekleyen isler (kucuk resim, disk taramasi) arama ile ayni rayon global havuzuna konmaz; ayri, sinirli havuz kullanilir.
+
+## [2026-12-11] Arama "Araniyor..." ekraninda 66 sn takildi
+
+Sebep: Arama istekleri FSEvent isleyen ayni arka plan dongusunde kuyruga giriyor. Yeni otomatik gunluk boyut taramasi (kok `/`) Google Drive'daki inmemis (dataless) klasorleri listeledi; listeleme File Provider'a klasoru buluttan getirtti, binlerce yeni giris FSEvent firtinasi olarak indekse eklendi (`sample`: dongu %97 `handle_fs_events` -> `create_node_slab...`). Bu surede arama bekledi.
+
+Cozum: Otomatik ve normal taramalar `fstat` ile `SF_DATALESS` klasorlere girmez ("yalniz bulutta" sayilir); yalnizca kullanicinin bulut klasorune actigi tarama listeleri getirir (dosya icerigi asla). Mantiksal (bulut) boyut ayrica tutulur.
+
+Kural: Arka planda calisan tarayici, bulut (File Provider) iceriklerini indirtmemeli; klasor listesini okumak bile indirme tetikleyebilir.
+
+## [2026-12-11] Acilista klasor klasor izin pencereleri (Tam Disk Erisimi yerine)
+
+Sebep: `tauri-plugin-macos-permissions` FDA kontrolu icin `~/Library/Containers/com.apple.stocks` okuyor. macOS 15+ bunun icin "baska uygulamalarin verileri" onayi soruyor; kullanici Izin Ver deyince kontrol FDA var saniyor, dizinleme diski taramaya basliyor ve her korumali klasor (Masaustu, Belgeler, Indirilenler, iCloud...) ayri pencere aciyor. Ayrica ad-hoc imza (designated requirement = cdhash) her derlemede TCC izinlerini sifirliyor.
+
+Cozum: Kendi `check_full_disk_access` komutu yalniz FDA ile acilan ve onay penceresi cikaramayan yollari dener (`/Library/Application Support/com.apple.TCC/TCC.db`, `~/Library/Safari`). Boyut/Uygulamalar sekmeleri FDA kesinlesmeden diske dokunmaz; pencere odaga donunce izin yeniden kontrol edilir.
+
+Kural: Izin kontrolu, kendisi baska bir izin penceresi tetikleyebilecek veya baska bir izinle saglanabilecek bir yolu yoklamamali.
+
+## [2026-12-11] Tam Disk Erisimi verildigi halde "klasor okunamadi — Tam Disk Erisimi verin" uyarisi
+
+Sebep: Boyut taramasi `open()` basarisiz olan her klasoru (hata turune bakmadan) okunamadi sayiyor, uyari da izin durumuna bakmadan hep Tam Disk Erisimi istiyordu. Olcum (izinsiz kabuk, `/`): 625 EPERM (TCC, izinle acilir) + 215 EACCES (root'a ait 0700 klasorler: `/private/var/run/mds`, `/private/var/folders/zz/...`). Izinli uygulamada kalan 282 klasor root/SIP korumali; izin bunlari acamaz. Ust klasorlerde kilit, alttaki herhangi bir okunamayan klasor yuzunden (`unreadableCount > 0`) cikiyordu; `title` ipucu WKWebView'da guvenilir gorunmedi.
+
+Cozum: Tarama her okunamayan klasorun errno'sunu saklar (snapshot v2). Not tiklaninca klasorler nedenine gore (yalniz sahibi / macOS korumali / artik yok / diger) sahip ve izinleriyle listelenir. Kilit yalniz kendisi okunamayan klasorde gorunur.
+
+Kural: Bir sorun icin kullaniciya cozum oneren uyari, o cozumun gercekten durumu degistirip degistirmeyecegini (izin zaten var mi, hata turu ne) kontrol etmeli.
+
+## [2026-11-28] Cmd+Backspace dosyayi Cop'e tasimiyordu
+
+Sebep: Kisayol yalniz sag tik menusundeki ogenin `accelerator` etiketi olarak yazilmisti. Acilir (popup) menu hizlandiricilari global kisayol kaydetmez; `useAppHotkeys` icinde karsiligi yoktu.
+
+Cozum: Cop/Hemen Sil akisi `useFileDeletion`'a tasindi (onay + islem kaydi + tek diyalog kilidi). `useAppHotkeys` Cmd+Backspace -> Cop, Cmd+Option+Backspace -> `delete_permanently` (yalniz klavye, Finder gibi; menude yok). Backend ayni yol dogrulamasini kullanir, symlink'leri izlemez, her ogeyi ayri loglar.
+
+Kural: Menude gosterilen her `accelerator` icin klavye isleyicisinde karsilik ve test olmali; etiket kisayol degildir.
+
+## [2026-11-28] Canli yenileme yazilarak yapilan aramalarda hic calismiyordu
+
+Sebep: `queueSearchParams` icindeki debounce zamanlayicisi calistiktan sonra `debounceTimerRef` null'lanmiyordu. Canli yenileme dolu ref'i "kullanici hala yaziyor" sayip kendini sonsuza dek erteledi. Testler yalniz `immediate: true` yolunu denedigi icin yakalanmadi; kurulu uygulamada kullanici testinde ortaya cikti.
+
+Cozum: Zamanlayici geri cagrisinin basinda ref null'lanir; debounce'lu arama + FS olayi icin test eklendi.
+
+Kural: "Bekleyen is var mi" sinyali olarak kullanilan timer ref'i, timer ateslenince de temizlenmeli. Yeni ozellik testleri kullanicinin gercek giris yolunu (yazma/debounce) kapsamali.
+
+## [2026-11-27] Arama sonuclari dosya sistemi degisince yenilenmiyordu
+
+Sebep: Backend FSEvents ile indeksi guncelleyip `fs_events_batch` yayinliyordu, fakat frontend bu olayi yalniz Olaylar sekmesinde kullaniyordu; aktif sorgu yeniden calistirilmiyordu. Ayrica her sonuc degisimi secimi siliyor ve listeyi basa kaydiriyordu.
+
+Cozum: `useFileSearch` FS olaylarini 250 ms gecikmeli, en fazla saniyede bir sessiz yenilemeye birlestirir (bos sorgu/tum indeks haric, pencere gizliyken ertelenir). `viewResetVersion` yalniz kullanici aramasinda artar; secim slab kimligiyle yeni satirlara tasinir.
+
+Kural: Sonuc kumesini degistiren her arka plan kaynagi kullanici aramasindan ayri bir surum sayaci kullanmali; "veri degisti" ile "gorunum sifirlansin" ayni sayac olmamali.
+
+## [2026-11-27] Sonuc listesinde fareyle dikdortgen secim yoktu
+
+Sebep: Liste icin marquee secimi hic uygulanmamisti; ustelik satirin tamami `draggable` oldugu icin her surukleme yerel dosya suruklemesine donusuyordu.
+
+Cozum: `useMarqueeSelection` eklendi (icerik koordinatlarinda, otomatik kaydirmali, Cmd/Shift ile ekleyerek). Dosya suruklemesi yalniz ad/ikon hucresinden baslar (Finder liste gorunumu davranisi).
+
+Kural: Sanal listede secim geometrisi DOM satirlarindan degil `scrollTop + clientY` icerik koordinatindan hesaplanmali; gorunmeyen satirlar da kapsanir.
+
+## [2026-11-27] Yuklenmemis satirlar secimin yol listesine girmiyordu
+
+Sebep: `selectedPaths` yalniz satir onbellegindeki (gorunur/yuklenmis) ogeleri cozuyordu. Shift ile genis aralik secilince Cop Kutusuna Tasi/Kopyala secimin yalniz bir kismina uygulaniyordu ve onay metnindeki sayi eksik gorunuyordu.
+
+Cozum: Onbellekte olmayan secili satirlarin yolu `get_nodes_info` (`includeIcons: false`) ile ayrica cozulur.
+
+Kural: Toplu dosya islemi yapan her yol listesi sanal listenin onbellegine bagli olmamali.
+
+## [2026-11-27] Frontend testleri Node 26'da toplu basarisiz oldu
+
+Sebep: Node 25+ global `localStorage` tanimliyor; `--localstorage-file` olmadan kullanilamaz ve jsdom Storage'ini golgeliyor (68 test). Ayrica App context-menu testindeki `mockReturnValueOnce` yeniden render'da `undefined` donduruyordu (4 yakalanmamis hata).
+
+Cozum: `vite.config.ts` test `execArgv`'ye Node 22+ icin `--no-experimental-webstorage` eklendi; mock arity'ye gore donen `mockImplementation` yapildi. `tauriEventRuntime` Tauri disinda `getCurrentWindow()` senkron hatasiyla init'i reddetmiyor.
+
+Kural: Node major surumu degisince once test altyapisini dogrula; toplu localStorage hatasini uygulama hatasi sanma.
+
 ## [2026-11-27] Boyut motoru arka planda tekrarlayan yuksek CPU kullandi
 
 Sebep: Canli process sample `folder-size-worker -> process_pending -> scan_tree` ve getattrlistbulk okumalarini gosterdi. Motor 1,5 saniyelik dongude sekme/odak kontrolu olmadan calisiyordu; olculen kisa sureli CPU %555,9'a ulasti.

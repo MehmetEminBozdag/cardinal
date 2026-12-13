@@ -31,6 +31,8 @@ type HookProps = {
   clearSelection: () => void;
   navigateSelection: (delta: 1 | -1, options?: { extend?: boolean }) => void;
   triggerQuickLook: () => void;
+  moveToTrash: (paths: string[]) => void;
+  deleteImmediately: (paths: string[]) => void;
 };
 
 describe('useAppHotkeys', () => {
@@ -40,6 +42,8 @@ describe('useAppHotkeys', () => {
   const clearSelection = vi.fn();
   const navigateSelection = vi.fn();
   const triggerQuickLook = vi.fn();
+  const moveToTrash = vi.fn();
+  const deleteImmediately = vi.fn();
 
   let quickLookListener: ((payload: any) => void) | null;
 
@@ -55,6 +59,8 @@ describe('useAppHotkeys', () => {
         clearSelection,
         navigateSelection,
         triggerQuickLook,
+        moveToTrash,
+        deleteImmediately,
         ...overrides,
       },
     });
@@ -68,6 +74,78 @@ describe('useAppHotkeys', () => {
       quickLookListener = listener;
       return quickLookUnlisten;
     });
+  });
+
+  it('moves the selection to Trash on Meta+Backspace and deletes it on Meta+Option+Backspace', () => {
+    renderHotkeys();
+
+    const trashEvent = new KeyboardEvent('keydown', {
+      key: 'Backspace',
+      metaKey: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(trashEvent);
+    });
+    expect(trashEvent.defaultPrevented).toBe(true);
+    expect(moveToTrash).toHaveBeenCalledWith(['/tmp/a', '/tmp/b']);
+    expect(deleteImmediately).not.toHaveBeenCalled();
+
+    const deleteEvent = new KeyboardEvent('keydown', {
+      key: 'Backspace',
+      metaKey: true,
+      altKey: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(deleteEvent);
+    });
+    expect(deleteEvent.defaultPrevented).toBe(true);
+    expect(deleteImmediately).toHaveBeenCalledWith(['/tmp/a', '/tmp/b']);
+    expect(moveToTrash).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Backspace', metaKey: true, repeat: true }),
+      );
+    });
+    expect(moveToTrash).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Meta+Backspace to text fields and ignores it without a selection', () => {
+    const { rerender } = renderHotkeys();
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    const inputEvent = new KeyboardEvent('keydown', {
+      key: 'Backspace',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      input.dispatchEvent(inputEvent);
+    });
+    expect(inputEvent.defaultPrevented).toBe(false);
+    input.remove();
+
+    rerender({
+      activeTab: 'files',
+      activeRowIndex: null,
+      selectedPaths: [],
+      selectedIndicesRef: { current: [] },
+      focusSearchInput,
+      focusAndSelectSearchInput,
+      clearSelection,
+      navigateSelection,
+      triggerQuickLook,
+      moveToTrash,
+      deleteImmediately,
+    });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', metaKey: true }));
+    });
+    expect(moveToTrash).not.toHaveBeenCalled();
+    expect(deleteImmediately).not.toHaveBeenCalled();
   });
 
   it('handles Meta+F, Meta+R, Meta+O, and Meta+C shortcuts on files tab', async () => {
@@ -249,6 +327,8 @@ describe('useAppHotkeys', () => {
       clearSelection,
       navigateSelection,
       triggerQuickLook,
+      moveToTrash,
+      deleteImmediately,
     });
 
     navigateSelection.mockClear();

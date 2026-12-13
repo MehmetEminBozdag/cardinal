@@ -5,12 +5,20 @@
 //! without rescanning the disk. The tree is snapshotted next to `cardinal.db`
 //! and shown immediately on the next launch, followed by a fresh scan.
 
-use crate::size_activity::SizeActivity;
+use crate::{
+    cloud_files::{CloudFolder, CloudRoots, CloudState},
+    size_activity::{Maintenance, SizeActivity},
+};
 use cardinal_sdk::{EventFlag, FsEvent, ScanType};
-use folder_size::{Listing, SizeEngine, Status, Suggestion, VolumeSpace, volume_space};
+use folder_size::{
+    FolderSize, Listing, Phase, SizeEngine, Status, Suggestion, VolumeSpace, volume_space,
+};
 use once_cell::sync::{Lazy, OnceCell};
 use parking_lot::{Condvar, Mutex};
+use search_cache::{SearchCache, SlabIndex, SlabNodeMetadataCompact};
+use serde::Serialize;
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -48,7 +56,6 @@ static SNAPSHOT_PATH: OnceCell<PathBuf> = OnceCell::new();
 
 const PROCESS_INTERVAL: Duration = Duration::from_millis(1_500);
 const SAVE_INTERVAL: Duration = Duration::from_secs(60);
-const SNAPSHOT_REFRESH_AGE: Duration = Duration::from_secs(10 * 60);
 
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
@@ -90,20 +97,22 @@ pub fn start(snapshot_path: PathBuf) {
                 Err(_) => {}
             }
             let mut last_save = Instant::now();
+            let mut last_idle_attempt: Option<Instant> = None;
             loop {
                 std::thread::sleep(PROCESS_INTERVAL);
+                maintenance_tick(&engine, &mut last_idle_attempt);
                 if !ACTIVITY.lock().allowed(Instant::now()) {
                     continue;
                 }
                 let status = engine.status();
-                if status.phase == folder_size::Phase::Idle
+                if status.phase == Phase::Idle
                     && let Some(home) = std::env::var_os("HOME")
                 {
                     engine.start_scan(PathBuf::from(home));
                 }
                 if status.from_snapshot
                     && now_secs().saturating_sub(status.scanned_at.unwrap_or(0))
-                        >= SNAPSHOT_REFRESH_AGE.as_secs()
+                        >= SNAPSHOT_FRESH_SECS.load(std::sync::atomic::Ordering::Relaxed)
                     && let Some(root) = engine.root_path()
                 {
                     info!(root = %root.display(), "refreshing visible folder size snapshot");
@@ -117,6 +126,310 @@ pub fn start(snapshot_path: PathBuf) {
             }
         })
         .expect("failed to spawn folder size worker");
+}
+
+/// Folder sizes in search results are refreshed by a full scan at most this often.
+const DAILY_REFRESH_AGE: u64 = 24 * 60 * 60;
+/// The user must have been away this long before a background refresh starts…
+const IDLE_BEFORE_REFRESH_SECS: f64 = 5.0 * 60.0;
+/// …and one that is running pauses as soon as they are back.
+const USER_BACK_SECS: f64 = 30.0;
+/// Average runnable threads per CPU core above which the machine counts as busy.
+const MAX_LOAD_PER_CPU: f64 = 0.3;
+/// Pause between attempts, so a refresh the user keeps interrupting does not restart in a loop.
+const IDLE_RETRY: Duration = Duration::from_secs(15 * 60);
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventSourceSecondsSinceLastEventType(source_state: i32, event_type: u32) -> f64;
+}
+
+/// Seconds since the last keyboard, mouse or trackpad input in the user's session.
+fn user_idle_secs() -> f64 {
+    const COMBINED_SESSION_STATE: i32 = 0;
+    const ANY_INPUT_EVENT: u32 = u32::MAX;
+    // SAFETY: plain query with constant arguments.
+    unsafe { CGEventSourceSecondsSinceLastEventType(COMBINED_SESSION_STATE, ANY_INPUT_EVENT) }
+}
+
+fn machine_quiet() -> bool {
+    let mut load = [0f64; 3];
+    // SAFETY: `load` has room for the 3 samples requested.
+    if unsafe { libc::getloadavg(load.as_mut_ptr(), 3) } < 1 {
+        return false;
+    }
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
+    load[0] / cpus < MAX_LOAD_PER_CPU
+}
+
+fn set_maintenance(kind: Option<Maintenance>) {
+    let mut activity = ACTIVITY.lock();
+    activity.maintenance = kind;
+    ENGINE.set_active(activity.allowed(Instant::now()));
+    ACTIVITY_CHANGED.notify_all();
+}
+
+/// Starts a maintenance scan of the current root (the whole disk when nothing was scanned).
+fn begin_maintenance(engine: &Arc<SizeEngine>, kind: Maintenance) -> bool {
+    set_maintenance(Some(kind));
+    let root = engine.root_path().unwrap_or_else(|| PathBuf::from("/"));
+    let started = engine.start_scan(root.clone());
+    info!(?kind, root = %root.display(), started, "folder size maintenance scan");
+    started || engine.is_scanning()
+}
+
+/// Keeps folder sizes shown in search results roughly current without steady CPU use: one
+/// full scan a day, only while the user is away and the machine is otherwise quiet.
+fn maintenance_tick(engine: &Arc<SizeEngine>, last_idle_attempt: &mut Option<Instant>) {
+    let current = ACTIVITY.lock().maintenance;
+    if let Some(kind) = current {
+        if engine.is_scanning() {
+            if kind == Maintenance::Idle && user_idle_secs() < USER_BACK_SECS {
+                info!("user is back; pausing folder size maintenance scan");
+                set_maintenance(None);
+            }
+            return;
+        }
+        // Apply what changed while scanning, then return to the normal (view-bound) gate.
+        engine.process_pending();
+        set_maintenance(None);
+        save_snapshot();
+        return;
+    }
+
+    if last_idle_attempt.is_some_and(|at| at.elapsed() < IDLE_RETRY) {
+        return;
+    }
+    let status = engine.status();
+    if status.phase == Phase::Scanning {
+        return;
+    }
+    let fresh = status
+        .scanned_at
+        .is_some_and(|at| now_secs().saturating_sub(at) < DAILY_REFRESH_AGE);
+    if fresh
+        || !DAILY_REFRESH_ENABLED.load(std::sync::atomic::Ordering::Relaxed)
+        || user_idle_secs() < IDLE_BEFORE_REFRESH_SECS
+        || !machine_quiet()
+        || !crate::full_disk_access::has_full_disk_access()
+    {
+        return;
+    }
+    *last_idle_attempt = Some(Instant::now());
+    begin_maintenance(engine, Maintenance::Idle);
+}
+
+/// Preference: the once-a-day idle refresh can be turned off.
+static DAILY_REFRESH_ENABLED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
+
+#[tauri::command]
+pub fn set_size_maintenance_enabled(enabled: bool) {
+    DAILY_REFRESH_ENABLED.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Preference: a scan this recent is reused; the snapshot loaded at launch is only refreshed
+/// once it is older than this (seconds).
+static SNAPSHOT_FRESH_SECS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(60 * 60);
+
+#[tauri::command]
+pub fn set_size_scan_fresh_minutes(minutes: u64) {
+    SNAPSHOT_FRESH_SECS.store(minutes * 60, std::sync::atomic::Ordering::Relaxed);
+}
+
+const MAX_TREE_DEPTH: usize = 12;
+const MAX_TREE_NODES: usize = 25_000;
+
+/// Nested boxes for the column view.
+#[tauri::command]
+pub fn get_size_tree(
+    path: String,
+    depth: usize,
+    min_size: u64,
+    max_nodes: Option<usize>,
+) -> Option<folder_size::TreeNode> {
+    ENGINE.tree_nodes(
+        Path::new(&path),
+        depth.min(MAX_TREE_DEPTH),
+        min_size,
+        max_nodes.unwrap_or(MAX_TREE_NODES).min(MAX_TREE_NODES),
+    )
+}
+
+/// Status-bar refresh button: rescan now, wherever the user is in the app.
+#[tauri::command]
+pub fn refresh_folder_sizes() -> bool {
+    if !crate::full_disk_access::has_full_disk_access() {
+        return false;
+    }
+    begin_maintenance(&ENGINE, Maintenance::Manual)
+}
+
+/// Sizes of the given directories for search results (`None`: outside the scanned tree).
+pub fn folder_sizes_for(paths: &[PathBuf]) -> Vec<Option<FolderSize>> {
+    ENGINE.folder_sizes(paths, DAILY_REFRESH_AGE)
+}
+
+/// Match the size column without starting a disk scan. Small queries need
+/// only a few lookups. For a full view join the two trees by sibling name
+/// instead of constructing a full path for every directory.
+pub(crate) fn measured_sort_sizes(
+    cache: &SearchCache,
+    ids: &[SlabIndex],
+    metadata: &[SlabNodeMetadataCompact],
+    cancelled: impl Fn() -> bool,
+) -> HashMap<SlabIndex, u64> {
+    let mut directories = ids
+        .iter()
+        .zip(metadata)
+        .filter_map(|(&id, value)| {
+            (value.file_type_hint() == fswalk::NodeFileType::Dir).then_some(id)
+        })
+        .take(257)
+        .collect::<Vec<_>>();
+    if directories.is_empty() || cancelled() {
+        return HashMap::new();
+    }
+    ENGINE
+        .with_size_tree(|tree| {
+            if directories.len() <= 256 {
+                return directories
+                    .drain(..)
+                    .filter_map(|id| Some((id, tree.get(&cache.node_path(id)?)?.size)))
+                    .collect();
+            }
+            indexed_sizes(cache, tree, cancelled)
+        })
+        .unwrap_or_default()
+}
+
+fn indexed_sizes(
+    cache: &SearchCache,
+    tree: &folder_size::SizeTree,
+    cancelled: impl Fn() -> bool,
+) -> HashMap<SlabIndex, u64> {
+    let mut sizes = HashMap::new();
+    let Some(root) = cache.node_index_for_path(&tree.root_path) else {
+        return sizes;
+    };
+    let mut stack = vec![(root, &tree.root)];
+    while let Some((id, dir)) = stack.pop() {
+        if cancelled() {
+            break;
+        }
+        sizes.insert(id, dir.size);
+        if dir.children.is_empty() {
+            continue;
+        }
+        // Avoid quadratic lookups in directories with thousands of siblings.
+        let wide = (dir.children.len() > 16).then(|| {
+            dir.children
+                .iter()
+                .map(|d| (d.name.as_ref(), d))
+                .collect::<HashMap<_, _>>()
+        });
+        for (child, name) in cache.directory_children(id) {
+            let measured = match &wide {
+                Some(map) => map.get(name).copied(),
+                None => dir.child(name),
+            };
+            if let Some(measured) = measured {
+                stack.push((child, measured));
+            }
+        }
+    }
+    sizes
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnreadableFolder {
+    path: String,
+    errno: i32,
+    /// `protected` (macOS privacy/SIP: EPERM), `permission` (owner-only: EACCES),
+    /// `missing` (gone since the scan) or `other`.
+    reason: &'static str,
+    owner: Option<String>,
+    mode: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnreadableFolders {
+    total: u64,
+    items: Vec<UnreadableFolder>,
+}
+
+const MAX_UNREADABLE_LISTED: usize = 2_000;
+
+fn unreadable_reason(errno: i32) -> &'static str {
+    match errno {
+        libc::EPERM => "protected",
+        libc::EACCES => "permission",
+        libc::ENOENT | libc::ENOTDIR => "missing",
+        _ => "other",
+    }
+}
+
+fn user_name(uid: u32) -> Option<String> {
+    let mut buf = vec![0 as libc::c_char; 1024];
+    let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut result: *mut libc::passwd = std::ptr::null_mut();
+    // SAFETY: buffers outlive the call; `result` is checked before use.
+    let rc = unsafe { libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr(), buf.len(), &mut result) };
+    if rc != 0 || result.is_null() || pwd.pw_name.is_null() {
+        return None;
+    }
+    // SAFETY: `pw_name` points into `buf` and is NUL-terminated.
+    let name = unsafe { std::ffi::CStr::from_ptr(pwd.pw_name) };
+    Some(name.to_string_lossy().into_owned())
+}
+
+fn mode_string(mode: u32) -> String {
+    let kind = if mode & libc::S_IFMT as u32 == libc::S_IFDIR as u32 {
+        'd'
+    } else {
+        '-'
+    };
+    let bits = ['r', 'w', 'x'];
+    let mut out = String::with_capacity(10);
+    out.push(kind);
+    for shift in [6, 3, 0] {
+        for (index, ch) in bits.iter().enumerate() {
+            let bit = 1 << (shift + 2 - index);
+            out.push(if mode & bit != 0 { *ch } else { '-' });
+        }
+    }
+    out
+}
+
+/// Folders the last scan could not read, with why: what the size view's lock notice lists.
+#[tauri::command]
+pub async fn get_unreadable_folders() -> UnreadableFolders {
+    tauri::async_runtime::spawn_blocking(|| {
+        use std::os::unix::fs::MetadataExt;
+        let (dirs, total) = ENGINE.unreadable_dirs(MAX_UNREADABLE_LISTED);
+        let items = dirs
+            .into_iter()
+            .map(|dir| {
+                let metadata = std::fs::symlink_metadata(&dir.path).ok();
+                UnreadableFolder {
+                    path: dir.path.to_string_lossy().into_owned(),
+                    errno: dir.errno,
+                    reason: unreadable_reason(dir.errno),
+                    owner: metadata.as_ref().and_then(|m| user_name(m.uid())),
+                    mode: metadata.as_ref().map(|m| mode_string(m.mode())),
+                }
+            })
+            .collect();
+        UnreadableFolders { total, items }
+    })
+    .await
+    .unwrap_or(UnreadableFolders {
+        total: 0,
+        items: Vec::new(),
+    })
 }
 
 pub fn save_snapshot() {
@@ -164,16 +477,48 @@ pub fn get_size_status() -> Status {
     ENGINE.status()
 }
 
-/// Scans `path`. Inside the current tree only that subtree is rescanned;
-/// any other folder becomes the new root. Returns false when a scan is running.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanStart {
+    /// A recent scan already measured the folder; it is shown without scanning.
+    Reused,
+    Started,
+    /// Scans are suspended (size view not in front, no maintenance window).
+    Refused,
+}
+
+/// Shows `path` in the size view. A folder a recent scan already measured (the current tree
+/// or the one kept from before the last root change) is shown as is unless `force` is set;
+/// otherwise it is scanned: inside the current tree only that subtree, any other folder
+/// becomes the new root.
 #[tauri::command]
-pub fn start_size_scan(path: String) -> Result<bool, String> {
-    let activity = ACTIVITY.lock();
-    if !activity.allowed(Instant::now()) {
-        return Ok(false);
-    }
+pub fn start_size_scan(path: String, force: Option<bool>) -> Result<ScanStart, String> {
     let path = parse_dir(&path)?;
-    Ok(ENGINE.start_scan(path))
+    // A scan the user starts on a cloud folder may list folders that are not downloaded yet,
+    // so their cloud size is known; every other scan leaves them alone.
+    let cloud = CloudRoots::current().contains(&path);
+    let fresh_secs = SNAPSHOT_FRESH_SECS.load(std::sync::atomic::Ordering::Relaxed);
+    if !force.unwrap_or(false) && ENGINE.reuse(&path, fresh_secs, cloud) {
+        return Ok(ScanStart::Reused);
+    }
+    if !ACTIVITY.lock().allowed(Instant::now()) {
+        return Ok(ScanStart::Refused);
+    }
+    // A scan started while another runs replaces it; the stopped one keeps what it measured.
+    Ok(if ENGINE.switch_scan(path, cloud) {
+        ScanStart::Started
+    } else {
+        ScanStart::Refused
+    })
+}
+
+/// Cloud folders offered next to Home and Whole Disk in the size view.
+#[tauri::command]
+pub fn list_cloud_folders() -> Vec<CloudFolder> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .map(|home| CloudRoots::folders(&home))
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -181,9 +526,30 @@ pub fn cancel_size_scan() {
     ENGINE.cancel_scan();
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SizeListingResponse {
+    #[serde(flatten)]
+    listing: Listing,
+    /// Cloud state of top-level items that are not fully on this Mac, keyed by path.
+    cloud: HashMap<String, CloudState>,
+}
+
 #[tauri::command]
-pub fn get_size_listing(path: String, nested: Option<bool>) -> Option<Listing> {
-    ENGINE.listing(Path::new(&path), nested.unwrap_or(false))
+pub fn get_size_listing(path: String, nested: Option<bool>) -> Option<SizeListingResponse> {
+    let listing = ENGINE.listing(Path::new(&path), nested.unwrap_or(false))?;
+    let roots = CloudRoots::current();
+    let cloud = listing
+        .items
+        .iter()
+        .filter(|item| item.kind != folder_size::ItemKind::Small)
+        .filter_map(|item| {
+            roots
+                .state(Path::new(&item.path))
+                .map(|state| (item.path.clone(), state))
+        })
+        .collect();
+    Some(SizeListingResponse { listing, cloud })
 }
 
 #[tauri::command]
@@ -228,4 +594,63 @@ fn important_usage_capacity(path: &Path) -> Option<u64> {
 /// Size of a path from the live size tree, if it has been scanned.
 pub fn size_of(path: &Path) -> Option<u64> {
     ENGINE.size_of(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn size_join_distinguishes_identically_named_children_and_skips_unmeasured_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let mut dir = folder_size::Dir::default();
+        for i in 0..20 {
+            let name = format!("parent-{i}");
+            std::fs::create_dir_all(root.join(&name).join("child")).unwrap();
+            let mut parent = folder_size::Dir::named(name.into());
+            let mut child = folder_size::Dir::named("child".into());
+            child.size = i + 10;
+            parent.children.push(child);
+            parent.finish();
+            dir.children.push(parent);
+        }
+        std::fs::create_dir(root.join("unmeasured")).unwrap();
+        dir.finish();
+        let cache = SearchCache::walk_fs(root);
+        let tree = folder_size::SizeTree {
+            root_path: root.into(),
+            root: dir,
+            scanned_at: 1,
+        };
+        let sizes = indexed_sizes(&cache, &tree, || false);
+        assert_eq!(sizes.len(), 41);
+        for i in 0..20 {
+            let id = cache
+                .node_index_for_path(&root.join(format!("parent-{i}/child")))
+                .unwrap();
+            assert_eq!(sizes[&id], i + 10);
+        }
+        assert!(indexed_sizes(&cache, &tree, || true).is_empty());
+    }
+
+    #[test]
+    fn unreadable_reasons_follow_errno() {
+        assert_eq!(unreadable_reason(libc::EPERM), "protected");
+        assert_eq!(unreadable_reason(libc::EACCES), "permission");
+        assert_eq!(unreadable_reason(libc::ENOENT), "missing");
+        assert_eq!(unreadable_reason(libc::EIO), "other");
+    }
+
+    #[test]
+    fn mode_string_matches_ls() {
+        assert_eq!(mode_string(libc::S_IFDIR as u32 | 0o700), "drwx------");
+        assert_eq!(mode_string(libc::S_IFDIR as u32 | 0o755), "drwxr-xr-x");
+        assert_eq!(mode_string(0o644), "-rw-r--r--");
+    }
+
+    #[test]
+    fn root_user_resolves_by_uid() {
+        assert_eq!(user_name(0).as_deref(), Some("root"));
+    }
 }

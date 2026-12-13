@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { SortKey, SortState } from '../types/sort';
+import type { SortDirection, SortKey, SortState } from '../types/sort';
+import { decodeIndices } from '../utils/searchResponse';
 import type { SlabIndex } from '../types/slab';
 
 const SORT_THRESHOLD_STORAGE_KEY = 'cardinal.sortThreshold';
 export const DEFAULT_SORTABLE_RESULT_THRESHOLD = 20000;
+// First click: names and paths A→Z, sizes largest first, dates newest first; the second
+// click reverses, the third clears.
+export const FIRST_SORT_DIRECTION: Record<SortKey, SortDirection> = {
+  filename: 'asc',
+  fullPath: 'asc',
+  size: 'desc',
+  mtime: 'desc',
+  ctime: 'desc',
+};
+
 const FAST_METADATA_SORT_KEYS = new Set<SortKey>(['size', 'mtime', 'ctime']);
 
 const clampSortThreshold = (value: number): number => {
@@ -63,9 +74,15 @@ export const useRemoteSort = (
   resultsVersion: number,
   locale: string,
   formatDisabledTooltip: (limit: string) => string | null,
+  snapshotId?: number,
+  folderSizeRevision?: string,
 ): RemoteSortControls => {
   const [sortState, setSortState] = useState<SortState>(null);
-  const [sortedResults, setSortedResults] = useState<SlabIndex[]>([]);
+  const sizeRevision = sortState?.key === 'size' ? folderSizeRevision : undefined;
+  const [sortedResults, setSortedResults] = useState<{
+    source: SlabIndex[];
+    ordered: SlabIndex[];
+  } | null>(null);
   const [sortThreshold, setSortThresholdState] = useState<number>(() => readStoredSortThreshold());
   const [isSorting, setIsSorting] = useState(false);
   const sortRequestRef = useRef(0);
@@ -81,7 +98,8 @@ export const useRemoteSort = (
   );
   const canSort = !sortState || !isSortKeyDisabled(sortState.key);
   const shouldUseSortedResults = Boolean(sortState && canSort);
-  const displayedResults = shouldUseSortedResults ? sortedResults : results;
+  const displayedResults =
+    shouldUseSortedResults && sortedResults?.source === results ? sortedResults.ordered : results;
 
   const setSortThreshold = useCallback((value: number) => {
     const normalized = clampSortThreshold(value);
@@ -95,11 +113,12 @@ export const useRemoteSort = (
         return;
       }
       setSortState((prev) => {
+        const first = FIRST_SORT_DIRECTION[nextKey];
         if (!prev || prev.key !== nextKey) {
-          return { key: nextKey, direction: 'asc' };
+          return { key: nextKey, direction: first };
         }
-        if (prev.direction === 'asc') {
-          return { key: nextKey, direction: 'desc' };
+        if (prev.direction === first) {
+          return { key: nextKey, direction: first === 'asc' ? 'desc' : 'asc' };
         }
         return null;
       });
@@ -134,7 +153,7 @@ export const useRemoteSort = (
 
     if (!sortState || !canSort || results.length === 0) {
       setIsSorting(false);
-      setSortedResults(results);
+      setSortedResults(null);
       return;
     }
 
@@ -142,13 +161,34 @@ export const useRemoteSort = (
 
     void (async () => {
       try {
-        const ordered = await invoke<number[]>('get_sorted_view', {
-          results,
-          sort: sortState,
-        });
+        const sort = sizeRevision === undefined ? sortState : { ...sortState, folderSizes: true };
+        let ordered: SlabIndex[] | undefined;
+        if (snapshotId !== undefined && FAST_METADATA_SORT_KEYS.has(sortState.key)) {
+          try {
+            const bytes = await invoke<ArrayBuffer>('get_sorted_view', {
+              snapshotId,
+              sort,
+            });
+            if (sortRequestRef.current !== requestId) return;
+            ordered = decodeIndices(bytes);
+          } catch (error) {
+            // Another search may have replaced the one retained snapshot.
+            if (error !== 'snapshot_expired') throw error;
+            if (sortRequestRef.current !== requestId) return;
+          }
+        }
+        ordered ??= await invoke<SlabIndex[]>('get_sorted_view', { results, sort });
+        if (sortRequestRef.current !== requestId) return;
+        if (ordered.length !== results.length) {
+          setSortState(null);
+          return;
+        }
+        setSortedResults({ source: results, ordered });
+        bumpDisplayedResultsVersion();
+      } catch (error) {
         if (sortRequestRef.current === requestId) {
-          setSortedResults(ordered as SlabIndex[]);
-          bumpDisplayedResultsVersion();
+          console.error('Sort failed:', error);
+          setSortState(null);
         }
       } finally {
         if (sortRequestRef.current === requestId) {
@@ -156,7 +196,7 @@ export const useRemoteSort = (
         }
       }
     })();
-  }, [results, sortState, canSort, bumpDisplayedResultsVersion]);
+  }, [results, snapshotId, sortState, sizeRevision, canSort, bumpDisplayedResultsVersion]);
 
   useEffect(() => {
     bumpDisplayedResultsVersion();

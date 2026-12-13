@@ -78,11 +78,40 @@
     "copyPath": "Copier le chemin",
     "copyPaths": "Copier les chemins",
     "resetColumnWidths": "Réinitialiser la largeur des colonnes",
-    "moveToTrash_one": "Aller à la corbeille...",
-    "moveToTrash_other": "Déplacer {{count}} éléments dans la corbeille...",
-    "confirmTrash_one": "Déplacer l'élément sélectionné dans la corbeille ?",
-    "confirmTrash_other": "Déplacer {{count}} éléments sélectionnés dans la corbeille?",
-    "trashFailed": "L'article n'a pas pu être déplacé à la corbeille."
+    "moveToTrash_one": "Placer dans la Corbeille…",
+    "moveToTrash_many": "Placer {{count}} éléments dans la Corbeille…",
+    "moveToTrash_zero": "Placer {{count}} élément dans la Corbeille…",
+    "moveToTrash_other": "Placer {{count}} éléments dans la Corbeille…",
+    "confirmTrash_one": "Placer l’élément sélectionné dans la Corbeille ?",
+    "confirmTrash_many": "Placer {{count}} éléments sélectionnés dans la Corbeille ?",
+    "confirmTrash_zero": "Placer {{count}} élément sélectionné dans la Corbeille ?",
+    "confirmTrash_other": "Placer {{count}} éléments sélectionnés dans la Corbeille ?",
+    "trashFailed": "Impossible de placer l’élément dans la Corbeille.",
+    "confirmDelete_one": "Supprimer immédiatement l’élément sélectionné ? Cette action est irréversible.",
+    "confirmDelete_many": "Supprimer immédiatement {{count}} éléments sélectionnés ? Cette action est irréversible.",
+    "confirmDelete_zero": "Supprimer immédiatement {{count}} élément sélectionné ? Cette action est irréversible.",
+    "confirmDelete_other": "Supprimer immédiatement {{count}} éléments sélectionnés ? Cette action est irréversible.",
+    "deleteFailed": "L’élément n’a pas pu être supprimé.",
+    "openWith": "Ouvrir avec",
+    "openWithDefault": "{{name}} (par défaut)",
+    "removeDownload": "Supprimer le téléchargement (garder dans le nuage)",
+    "removeDownloadFailed_one": "La copie locale n’a pas pu être supprimée.",
+    "removeDownloadFailed_many": "Les copies locales de {{count}} éléments n’ont pas pu être supprimées.",
+    "removeDownloadFailed_zero": "Les copies locales de {{count}} élément n’ont pas pu être supprimées.",
+    "removeDownloadFailed_other": "Les copies locales de {{count}} éléments n’ont pas pu être supprimées.",
+    "trashCloud_one": "Supprimer partout (vers la corbeille du nuage)…",
+    "trashCloud_many": "Supprimer {{count}} éléments partout (vers la corbeille du nuage)…",
+    "trashCloud_zero": "Supprimer {{count}} élément partout (vers la corbeille du nuage)…",
+    "trashCloud_other": "Supprimer {{count}} éléments partout (vers la corbeille du nuage)…",
+    "confirmTrashCloud_one": "Supprimer l’élément du nuage de ce Mac et du nuage ? Le service le garde dans sa corbeille (Google Drive : 30 jours), d’où il peut être restauré.",
+    "confirmTrashCloud_many": "Supprimer {{count}} éléments du nuage de ce Mac et du nuage ? Le service les garde dans sa corbeille (Google Drive : 30 jours), d’où ils peuvent être restaurés.",
+    "confirmTrashCloud_zero": "Supprimer {{count}} élément du nuage de ce Mac et du nuage ? Le service le garde dans sa corbeille (Google Drive : 30 jours), d’où il peut être restauré.",
+    "confirmTrashCloud_other": "Supprimer {{count}} éléments du nuage de ce Mac et du nuage ? Le service les garde dans sa corbeille (Google Drive : 30 jours), d’où ils peuvent être restaurés.",
+    "confirmDeleteCloud_one": "Supprimer immédiatement l’élément du nuage ? Il est aussi supprimé du nuage ; la conservation d’une copie dans la corbeille dépend du service.",
+    "confirmDeleteCloud_many": "Supprimer immédiatement {{count}} éléments du nuage ? Ils sont aussi supprimés du nuage ; la conservation d’une copie dans la corbeille dépend du service.",
+    "confirmDeleteCloud_zero": "Supprimer immédiatement {{count}} élément du nuage ? Il est aussi supprimé du nuage ; la conservation d’une copie dans la corbeille dépend du service.",
+    "confirmDeleteCloud_other": "Supprimer immédiatement {{count}} éléments du nuage ? Ils sont aussi supprimés du nuage ; la conservation d’une copie dans la corbeille dépend du service.",
+    "rescanFolder": "Réanalyser (avec les sous-dossiers)"
   },
   "statusBar": {
     "tabs": {
@@ -110,10 +139,19 @@
     "searchLabel": "Recherche :",
     "resultsUnavailable": "—",
     "resultsCount_one": "{{formatted}} résultat",
+    "resultsCount_many": "{{formatted}} résultats",
+    "resultsCount_zero": "{{formatted}} résultat",
     "resultsCount_other": "{{formatted}} résultats",
     "duration": "{{value}} ms",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "Résultats • Durée"
+    "resultsTitle": "Résultats • Durée",
+    "folderSizes": {
+      "label": "Tailles des dossiers :",
+      "hint": "Temps écoulé depuis la dernière analyse complète. Cardinal réanalyse une fois par jour quand le Mac est inactif.",
+      "scanning": "analyse…",
+      "never": "pas encore analysé",
+      "refresh": "Réanalyser maintenant"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +220,46 @@
     },
     "save": "Enregistrer",
     "reset": "Rétablir les paramètres par défaut",
-    "close": "Fermer"
+    "close": "Fermer",
+    "behavior": {
+      "title": "Comportement",
+      "liveSearchRefresh": {
+        "label": "Actualiser les résultats en temps réel",
+        "hint": "Relance la recherche en cours lorsque des fichiers sont ajoutés, renommés ou supprimés."
+      },
+      "folderSizesInSearch": {
+        "label": "Taille des dossiers dans les résultats",
+        "hint": "Affiche la taille mesurée des dossiers dans la colonne « Taille » (⏳ = dossier modifié depuis la mesure)."
+      },
+      "fadeCloudItems": {
+        "label": "Estomper les éléments du nuage",
+        "hint": "Estompe les fichiers et dossiers du nuage qui ne sont pas entièrement téléchargés sur ce Mac."
+      },
+      "dailySizeRefresh": {
+        "label": "Actualiser la taille des dossiers chaque jour",
+        "hint": "Recalcule la taille des dossiers une fois par jour lorsque le Mac est inutilisé et peu sollicité."
+      },
+      "sizeScanFresh": {
+        "label": "Réutiliser les analyses récentes",
+        "hint": "Si un dossier a été analysé au cours de cette période, il ne sera pas analysé à nouveau à l’ouverture.",
+        "options": {
+          "0": "Toujours analyser",
+          "15": "15 minutes",
+          "60": "1 heure",
+          "360": "6 heures",
+          "1440": "1 jour"
+        }
+      },
+      "sizeUnits": {
+        "label": "Unités de taille",
+        "hint": "Le Finder utilise des unités décimales. Les unités binaires sont basées sur des multiples de 1 024 octets.",
+        "decimal": "Décimal (1 KB = 1 000 B)",
+        "binary": "Binaire (1 KiB = 1 024 B)"
+      },
+      "defaultSizeView": {
+        "label": "Vue par défaut de l’onglet « Tailles »"
+      }
+    }
   },
   "language": {
     "label": "Langue",
@@ -305,6 +382,12 @@
         "completed": "Déplacé {{count}} articles",
         "failed": "Impossible de déplacer {{count}} articles"
       },
+      "delete": "Supprimer immédiatement",
+      "deleteStates": {
+        "running": "Suppression de {{count}} éléments",
+        "completed": "{{count}} éléments supprimés",
+        "failed": "Échec de la suppression de {{count}} éléments"
+      },
       "running": "Courir",
       "paused": "En pause",
       "pauseIndexing": "Suspendre l’indexation",
@@ -318,40 +401,60 @@
         "empty": "Aucune opération de Corbeille enregistrée.",
         "reveal": "Afficher le fichier journal dans le Finder",
         "items_one": "{{count}} élément",
+        "items_many": "{{count}} éléments",
+        "items_zero": "{{count}} élément",
         "items_other": "{{count}} éléments",
         "failed_one": "{{count}} échec",
+        "failed_many": "{{count}} échecs",
+        "failed_zero": "{{count}} échec",
         "failed_other": "{{count}} échecs",
         "toTrash": "dans la Corbeille sous « {{name}} »",
         "receipts_one": "{{count}} reçu d'installation oublié",
+        "receipts_many": "{{count}} reçus d'installation oubliés",
+        "receipts_zero": "{{count}} reçu d'installation oublié",
         "receipts_other": "{{count}} reçus d'installation oubliés",
         "sources": {
           "contextMenu": "Placement dans la Corbeille",
           "appUninstall": "Désinstallation d'app",
-          "orphans": "Restes orphelins"
+          "orphans": "Restes orphelins",
+          "permanentDelete": "Supprimer immédiatement"
         }
       }
     }
   },
   "sizes": {
     "smallFiles_one": "{{formatted}} petit fichier (< 1 Mo)",
+    "smallFiles_many": "{{formatted}} petits fichiers (< 1 Mo)",
+    "smallFiles_zero": "{{formatted}} petit fichier (< 1 Mo)",
     "smallFiles_other": "{{formatted}} petits fichiers (< 1 Mo)",
     "unreadable_one": "{{formatted}} dossier illisible — accordez l'accès complet au disque",
+    "unreadable_many": "{{formatted}} dossiers illisibles — accordez l'accès complet au disque",
+    "unreadable_zero": "{{formatted}} dossier illisible — accordez l'accès complet au disque",
     "unreadable_other": "{{formatted}} dossiers illisibles — accordez l'accès complet au disque",
-    "unreadableItem_one": "{{count}} sous-dossier illisible",
-    "unreadableItem_other": "{{count}} sous-dossiers illisibles",
+    "unreadableProtected_one": "{{formatted}} dossier protégé n’a pas pu être lu",
+    "unreadableProtected_many": "{{formatted}} dossiers protégés n’ont pas pu être lus",
+    "unreadableProtected_zero": "{{formatted}} dossier protégé n’a pas pu être lu",
+    "unreadableProtected_other": "{{formatted}} dossiers protégés n’ont pas pu être lus",
     "breadcrumbs": "Chemin du dossier",
     "roots": {
       "label": "Emplacement à analyser",
       "home": "Dossier de départ",
       "disk": "Disque entier",
       "pathPlaceholder": "Chemin du dossier à analyser…",
-      "scan": "Analyser"
+      "scan": "Analyser",
+      "cloudHint": "L’analyse d’un dossier du nuage liste aussi les dossiers non téléchargés (noms et tailles, pas le contenu) pour connaître sa taille dans le nuage.",
+      "stop": "Arrêter",
+      "stopHint": "Arrêter cette analyse ; ce qui a été mesuré est conservé",
+      "remove": "Retirer {{path}} de la liste",
+      "add": "+ Ajouter",
+      "addHint": "Épingler le chemin saisi (ou le dossier affiché) à côté de Départ et Disque entier"
     },
     "modes": {
       "label": "Vue",
       "list": "Liste",
       "treemap": "Treemap",
-      "suggestions": "Suggestions"
+      "suggestions": "Suggestions",
+      "columns": "Colonnes"
     },
     "actions": {
       "up": "Dossier parent",
@@ -370,10 +473,11 @@
       "idle": "Choisissez un emplacement pour mesurer la taille des dossiers.",
       "scanning": "Analyse de {{path}} — {{files}} fichiers, {{size}}",
       "ready": "{{files}} fichiers · {{size}}",
-      "fromSnapshot": "de la session précédente, actualisation",
+      "scannedAgo": "analysé {{ago}}",
       "scanTime": "analysé en {{seconds}} s",
       "live": "en direct",
-      "updating": "mise à jour…"
+      "updating": "mise à jour…",
+      "partial": "arrêtée tôt — certains dossiers affichent d’anciennes tailles"
     },
     "suggestions": {
       "empty": "Aucun cache ni dossier temporaire connu de plus de 50 Mo. Analysez votre dossier de départ.",
@@ -497,11 +601,58 @@
       "trash": "Corbeille : {{size}}",
       "hint": "Libre maintenant : {{now}}. Le chiffre du Finder inclut l'espace purgeable.",
       "trashHint": "Les éléments placés dans la Corbeille ne libèrent de l'espace qu'une fois vidée."
+    },
+    "unreadableSelf": "Ce dossier n’a pas pu être lu",
+    "unreadableDialog": {
+      "title": "Dossiers illisibles",
+      "close": "Fermer",
+      "intro": "L’analyse des tailles ignore ces dossiers ; leur contenu n’est pas compté. Cliquez sur un chemin pour l’afficher dans le Finder.",
+      "loading": "Chargement…",
+      "truncated": "{{shown}} dossiers affichés sur {{total}}.",
+      "reveal": "Afficher dans le Finder",
+      "reasons": {
+        "permission": {
+          "title": "Propriétaire uniquement",
+          "why": "Seul le propriétaire (en général root, le compte d’administration système) peut ouvrir ces dossiers. L’accès complet au disque ne change pas le propriétaire ; aucune autorisation d’app ne les ouvre."
+        },
+        "protected": {
+          "title": "Protégés par macOS",
+          "why": "La protection de l’intégrité du système ou les règles de confidentialité de macOS verrouillent ces dossiers même avec l’accès complet au disque."
+        },
+        "missing": {
+          "title": "N’existent plus",
+          "why": "Ces dossiers ont été supprimés ou renommés après l’analyse."
+        },
+        "other": {
+          "title": "Autres erreurs",
+          "why": "La lecture a échoué pour une autre raison (par exemple un disque déconnecté)."
+        }
+      }
+    },
+    "measure": {
+      "label": "Trier par",
+      "disk": "Sur le disque",
+      "cloud": "Dans le nuage",
+      "cloudOnly_one": "{{formatted}} dossier du nuage non téléchargé",
+      "cloudOnly_many": "{{formatted}} dossiers du nuage non téléchargés",
+      "cloudOnly_zero": "{{formatted}} dossier du nuage non téléchargé",
+      "cloudOnly_other": "{{formatted}} dossiers du nuage non téléchargés",
+      "cloudOnlyHint": "Leur contenu n’est pas compté. Analysez le dossier du nuage avec les boutons ci-dessus pour l’inclure."
+    },
+    "columns": {
+      "label": "Dossiers par taille, colonne par colonne",
+      "hint": "Défiler : zoom · Maj+défiler : latéral · bouton central : glisser · double-clic : ouvrir",
+      "items_one": "{{count}} élément",
+      "items_many": "{{count}} éléments",
+      "items_zero": "{{count}} élément",
+      "items_other": "{{count}} éléments"
     }
   },
   "apps": {
     "listLabel": "Apps installées",
     "count_one": "{{formatted}} app",
+    "count_many": "{{formatted}} apps",
+    "count_zero": "{{formatted}} app",
     "count_other": "{{formatted}} apps",
     "loading": "Liste des apps…",
     "running": "ouverte",
@@ -534,17 +685,27 @@
     "reveal": "Afficher dans le Finder",
     "receiptsTitle": "Reçus d'installation (oubliés après suppression)",
     "selected_one": "{{count}} élément ({{leftovers}} restes) · {{size}}",
+    "selected_many": "{{count}} éléments ({{leftovers}} restes) · {{size}}",
+    "selected_zero": "{{count}} élément ({{leftovers}} restes) · {{size}}",
     "selected_other": "{{count}} éléments ({{leftovers}} restes) · {{size}}",
     "adminCount_one": "{{count}} nécessite les droits d'administrateur",
+    "adminCount_many": "{{count}} nécessitent les droits d'administrateur",
+    "adminCount_zero": "{{count}} nécessite les droits d'administrateur",
     "adminCount_other": "{{count}} nécessitent les droits d'administrateur",
     "removing": "Placement dans la Corbeille…",
     "remove": "Placer dans la Corbeille ({{size}})",
     "confirm": {
       "title_one": "Supprimer {{name}} ? {{count}} élément ({{size}}) sera placé dans la Corbeille.",
+      "title_many": "Supprimer {{name}} ? {{count}} éléments ({{size}}) seront placés dans la Corbeille.",
+      "title_zero": "Supprimer {{name}} ? {{count}} élément ({{size}}) sera placé dans la Corbeille.",
       "title_other": "Supprimer {{name}} ? {{count}} éléments ({{size}}) seront placés dans la Corbeille.",
       "more_one": "…et {{count}} autre",
+      "more_many": "…et {{count}} autres",
+      "more_zero": "…et {{count}} autre",
       "more_other": "…et {{count}} autres",
       "admin_one": "{{count}} élément nécessite les droits d'administrateur ; macOS demandera votre mot de passe.",
+      "admin_many": "{{count}} éléments nécessitent les droits d'administrateur ; macOS demandera votre mot de passe.",
+      "admin_zero": "{{count}} élément nécessite les droits d'administrateur ; macOS demandera votre mot de passe.",
       "admin_other": "{{count}} éléments nécessitent les droits d'administrateur ; macOS demandera votre mot de passe.",
       "trashNote": "Rien n'est supprimé définitivement ; videz la Corbeille pour libérer l'espace."
     },
@@ -553,8 +714,12 @@
     },
     "report": {
       "moved_one": "{{count}} élément placé dans la Corbeille.",
+      "moved_many": "{{count}} éléments placés dans la Corbeille.",
+      "moved_zero": "{{count}} élément placé dans la Corbeille.",
       "moved_other": "{{count}} éléments placés dans la Corbeille.",
       "receipts_one": "{{count}} reçu d'installation oublié.",
+      "receipts_many": "{{count}} reçus d'installation oubliés.",
+      "receipts_zero": "{{count}} reçu d'installation oublié.",
       "receipts_other": "{{count}} reçus d'installation oubliés.",
       "adminCancelled": "Accès administrateur annulé ; les éléments concernés sont restés en place.",
       "emptyTrash": "Videz la Corbeille pour libérer l'espace."
@@ -562,20 +727,38 @@
     "orphans": {
       "title": "Restes orphelins",
       "subtitle_one": "{{count}} app désinstallée",
+      "subtitle_many": "{{count}} apps désinstallées",
+      "subtitle_zero": "{{count}} app désinstallée",
       "subtitle_other": "{{count}} apps désinstallées",
       "scanning": "Recherche des restes d'apps supprimées…",
       "empty": "Aucun reste d'app désinstallée trouvé.",
       "note": "Ces éléments semblent appartenir à des apps qui ne sont plus installées. Rien n'est présélectionné : vérifiez chaque élément (↗ l'affiche dans le Finder) et ne sélectionnez que ce que vous reconnaissez.",
       "selectGroup": "Sélectionner le groupe",
       "selected_one": "{{count}} élément · {{size}}",
+      "selected_many": "{{count}} éléments · {{size}}",
+      "selected_zero": "{{count}} élément · {{size}}",
       "selected_other": "{{count}} éléments · {{size}}",
       "confirmTitle_one": "Placer {{count}} reste ({{size}}) d'apps désinstallées dans la Corbeille ?",
+      "confirmTitle_many": "Placer {{count}} restes ({{size}}) d'apps désinstallées dans la Corbeille ?",
+      "confirmTitle_zero": "Placer {{count}} reste ({{size}}) d'apps désinstallées dans la Corbeille ?",
       "confirmTitle_other": "Placer {{count}} restes ({{size}}) d'apps désinstallées dans la Corbeille ?"
     }
   },
   "dialog": {
     "cancel": "Annuler",
     "moveToTrash": "Placer dans la Corbeille",
+    "deleteImmediately": "Supprimer immédiatement",
     "ok": "OK"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "Taille du dossier issue de la dernière analyse",
+      "stale": "Le dossier a changé depuis la dernière analyse ; la taille peut être périmée",
+      "incomplete": "Certains dossiers internes n’ont pas pu être lus ; la taille réelle peut être plus grande"
+    },
+    "cloud": {
+      "online": "Uniquement dans le nuage : n’occupe presque pas d’espace sur ce Mac",
+      "partial": "Élément du nuage : l’espace occupé dépend de ce qui est téléchargé"
+    }
   }
 }

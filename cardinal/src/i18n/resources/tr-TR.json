@@ -82,7 +82,22 @@
     "confirmTrash_one": "Seçili öğe Çöp'e taşınsın mı?",
     "confirmTrash_other": "Seçili {{count}} öğe Çöp'e taşınsın mı?",
     "trashFailed": "Öğe Çöp'e taşınamadı.",
-    "resetColumnWidths": "Sütun genişliklerini sıfırla"
+    "confirmDelete_one": "Seçili öğe hemen silinsin mi? Bu işlem geri alınamaz.",
+    "confirmDelete_other": "Seçili {{count}} öğe hemen silinsin mi? Bu işlem geri alınamaz.",
+    "deleteFailed": "Öğe silinemedi.",
+    "resetColumnWidths": "Sütun genişliklerini sıfırla",
+    "openWith": "Birlikte Aç",
+    "openWithDefault": "{{name}} (varsayılan)",
+    "removeDownload": "Bu Mac'ten Kaldır (Bulutta Kalsın)",
+    "removeDownloadFailed_one": "Öğenin yerel kopyası kaldırılamadı.",
+    "removeDownloadFailed_other": "{{count}} öğenin yerel kopyası kaldırılamadı.",
+    "trashCloud_one": "Her Yerden Sil (Bulut Çöpüne)…",
+    "trashCloud_other": "{{count}} Öğeyi Her Yerden Sil (Bulut Çöpüne)…",
+    "confirmTrashCloud_one": "Seçili bulut öğesi hem bu Mac'ten hem buluttan silinsin mi? Bulut hizmeti onu kendi çöp kutusunda tutar (Google Drive: 30 gün); oradan geri alınabilir.",
+    "confirmTrashCloud_other": "Seçili {{count}} bulut öğesi hem bu Mac'ten hem buluttan silinsin mi? Bulut hizmeti bunları kendi çöp kutusunda tutar (Google Drive: 30 gün); oradan geri alınabilir.",
+    "confirmDeleteCloud_one": "Seçili bulut öğesi hemen silinsin mi? Buluttan da silinir; hizmetin kendi çöpünde kopya tutup tutmaması hizmete bağlıdır.",
+    "confirmDeleteCloud_other": "Seçili {{count}} bulut öğesi hemen silinsin mi? Buluttan da silinir; hizmetin kendi çöpünde kopya tutup tutmaması hizmete bağlıdır.",
+    "rescanFolder": "Yeniden Tara (Alt Klasörler Dahil)"
   },
   "statusBar": {
     "tabs": {
@@ -113,7 +128,14 @@
     "resultsCount_other": "{{formatted}} sonuç",
     "duration": "{{value}} ms",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "Sonuçlar • Süre"
+    "resultsTitle": "Sonuçlar • Süre",
+    "folderSizes": {
+      "label": "Klasör boyutları:",
+      "hint": "Son tam klasör boyutu taramasından bu yana geçen süre. Cardinal, Mac boştayken günde bir kez yeniden tarar.",
+      "scanning": "taranıyor…",
+      "never": "henüz taranmadı",
+      "refresh": "Klasör boyutlarını şimdi yeniden tara"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +204,46 @@
     },
     "save": "Kaydet",
     "reset": "Varsayılanlara döndür",
-    "close": "Kapat"
+    "close": "Kapat",
+    "behavior": {
+      "title": "Davranış",
+      "liveSearchRefresh": {
+        "label": "Sonuçları canlı yenile",
+        "hint": "Dosya eklenince, adı değişince ya da silinince mevcut arama yeniden çalışır."
+      },
+      "folderSizesInSearch": {
+        "label": "Aramada klasör boyutları",
+        "hint": "Boyut sütununda ölçülmüş klasör boyutlarını göster (⏳ = ölçümden sonra değişti)."
+      },
+      "fadeCloudItems": {
+        "label": "Bulut öğelerini soluk göster",
+        "hint": "Bu Mac'te tamamı olmayan bulut dosya ve klasörlerini soluklaştır."
+      },
+      "dailySizeRefresh": {
+        "label": "Günlük klasör boyutu yenileme",
+        "hint": "Mac boşta ve sakinken klasör boyutlarını günde bir kez yeniden tara."
+      },
+      "sizeScanFresh": {
+        "label": "Yakın tarihli taramayı kullan",
+        "hint": "Bu kadar yeni bir taramanın kapsadığı klasör açılınca yeniden taranmaz.",
+        "options": {
+          "0": "Her zaman tara",
+          "15": "15 dakika",
+          "60": "1 saat",
+          "360": "6 saat",
+          "1440": "1 gün"
+        }
+      },
+      "sizeUnits": {
+        "label": "Boyut birimleri",
+        "hint": "Ondalık, Finder ile aynıdır; ikili 1024 baytlık birimler kullanır.",
+        "decimal": "Ondalık (1 KB = 1000 B)",
+        "binary": "İkili (1 KiB = 1024 B)"
+      },
+      "defaultSizeView": {
+        "label": "Boyut sekmesi şu görünümle açılsın"
+      }
+    }
   },
   "language": {
     "label": "Dil",
@@ -289,6 +350,12 @@
         "completed": "{{count}} öğe taşındı",
         "failed": "{{count}} öğe taşınamadı"
       },
+      "delete": "Hemen Sil",
+      "deleteStates": {
+        "running": "{{count}} öğe siliniyor",
+        "completed": "{{count}} öğe silindi",
+        "failed": "{{count}} öğe silinemedi"
+      },
       "running": "Çalışıyor",
       "paused": "Duraklatıldı",
       "pauseIndexing": "İndekslemeyi duraklat",
@@ -311,7 +378,8 @@
         "sources": {
           "contextMenu": "Çöp'e taşıma",
           "appUninstall": "Uygulama kaldırma",
-          "orphans": "Sahipsiz kalıntılar"
+          "orphans": "Sahipsiz kalıntılar",
+          "permanentDelete": "Hemen Sil"
         }
       }
     },
@@ -337,21 +405,28 @@
     "smallFiles_other": "{{formatted}} küçük dosya (< 1 MB)",
     "unreadable_one": "{{formatted}} klasör okunamadı — Tam Disk Erişimi verin",
     "unreadable_other": "{{formatted}} klasör okunamadı — Tam Disk Erişimi verin",
-    "unreadableItem_one": "{{count}} alt klasör okunamadı",
-    "unreadableItem_other": "{{count}} alt klasör okunamadı",
+    "unreadableProtected_one": "{{formatted}} korumalı klasör okunamadı",
+    "unreadableProtected_other": "{{formatted}} korumalı klasör okunamadı",
     "breadcrumbs": "Klasör yolu",
     "roots": {
       "label": "Taranacak konum",
       "home": "Ev Klasörü",
       "disk": "Tüm Disk",
       "pathPlaceholder": "Taranacak klasör yolu…",
-      "scan": "Tara"
+      "scan": "Tara",
+      "cloudHint": "Bulut klasörü taranırken henüz inmemiş klasörlerin listesi de alınır (adlar ve boyutlar, dosya içerikleri değil); böylece buluttaki boyut hesaplanır.",
+      "stop": "Durdur",
+      "stopHint": "Bu taramayı durdur; o ana kadar ölçülenler korunur",
+      "remove": "{{path}} listeden kaldır",
+      "add": "+ Ekle",
+      "addHint": "Yazılan yolu (ya da gösterilen klasörü) Ev Klasörü ve Tüm Disk'in yanına sabitle"
     },
     "modes": {
       "label": "Görünüm",
       "list": "Liste",
       "treemap": "Treemap",
-      "suggestions": "Öneriler"
+      "suggestions": "Öneriler",
+      "columns": "Sütunlar"
     },
     "actions": {
       "up": "Üst klasör",
@@ -370,10 +445,11 @@
       "idle": "Klasör boyutlarını görmek için bir konum seçin.",
       "scanning": "Taranıyor: {{path}} — {{files}} dosya, {{size}}",
       "ready": "{{files}} dosya · {{size}}",
-      "fromSnapshot": "önceki oturumdan, tazeleniyor",
+      "scannedAgo": "{{ago}} tarandı",
       "scanTime": "{{seconds}} sn'de tarandı",
       "live": "canlı",
-      "updating": "güncelleniyor…"
+      "updating": "güncelleniyor…",
+      "partial": "erken durduruldu — bazı klasörler eski boyutlarını gösteriyor"
     },
     "suggestions": {
       "empty": "50 MB üstü bilinen önbellek ya da geçici klasör bulunamadı. Ev klasörünüzü tarayın.",
@@ -497,6 +573,47 @@
       "trash": "Çöp: {{size}}",
       "hint": "Şu an boş: {{now}}. Finder'daki değer, sistemin temizleyebileceği alanı da sayar.",
       "trashHint": "Çöp'e taşınan öğeler, Çöp boşaltılınca yer açar."
+    },
+    "unreadableSelf": "Bu klasör okunamadı",
+    "unreadableDialog": {
+      "title": "Okunamayan klasörler",
+      "close": "Kapat",
+      "intro": "Boyut taraması bu klasörleri atlar, içerikleri hesaba katılmaz. Finder'da göstermek için yola tıklayın.",
+      "loading": "Yükleniyor…",
+      "truncated": "{{total}} klasörden {{shown}} tanesi gösteriliyor.",
+      "reveal": "Finder'da göster",
+      "reasons": {
+        "permission": {
+          "title": "Yalnızca sahibi okuyabilir",
+          "why": "Bu klasörleri yalnızca sahibi (genellikle root, yani sistem yöneticisi hesabı) açabilir. Tam Disk Erişimi dosya sahipliğini değiştirmez; hiçbir uygulama izni bunları açmaz."
+        },
+        "protected": {
+          "title": "macOS tarafından korunuyor",
+          "why": "Sistem Bütünlüğü Koruması (SIP) veya macOS gizlilik kuralları bu klasörleri Tam Disk Erişimi olan uygulamalara da kapatır."
+        },
+        "missing": {
+          "title": "Artık yok",
+          "why": "Bu klasörler taramadan sonra silinmiş ya da yeniden adlandırılmış."
+        },
+        "other": {
+          "title": "Diğer hatalar",
+          "why": "Okuma başka bir nedenle başarısız oldu (örneğin bağlantısı kesilen bir disk)."
+        }
+      }
+    },
+    "measure": {
+      "label": "Sırala",
+      "disk": "Diskte",
+      "cloud": "Bulutta",
+      "cloudOnly_one": "{{formatted}} bulut klasörü inmemiş",
+      "cloudOnly_other": "{{formatted}} bulut klasörü inmemiş",
+      "cloudOnlyHint": "İçerikleri sayılmadı. Dahil etmek için yukarıdaki düğmelerden bulut klasörünü tarayın."
+    },
+    "columns": {
+      "label": "Sütun sütun boyuta göre klasörler",
+      "hint": "Kaydırma: yakınlaştır · Shift+kaydırma / yatay kaydırma: yana kay · orta tuş: sürükle · çift tık: aç",
+      "items_one": "{{count}} öğe",
+      "items_other": "{{count}} öğe"
     }
   },
   "apps": {
@@ -576,6 +693,18 @@
   "dialog": {
     "cancel": "Vazgeç",
     "moveToTrash": "Çöp'e Taşı",
+    "deleteImmediately": "Hemen Sil",
     "ok": "Tamam"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "Klasör boyutu son boyut taramasından",
+      "stale": "Klasör son boyut taramasından sonra değişti; boyut güncel olmayabilir",
+      "incomplete": "İçindeki bazı klasörler okunamadı; gerçek boyut daha büyük olabilir"
+    },
+    "cloud": {
+      "online": "Yalnızca bulutta: bu Mac'te neredeyse hiç yer kaplamıyor",
+      "partial": "Bulut öğesi: bu Mac'te kapladığı alan indirilen kısma göre değişir"
+    }
   }
 }

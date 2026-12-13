@@ -113,7 +113,7 @@ describe('WorkspacePanel', () => {
     expect(onRequestRescan).toHaveBeenCalledTimes(1);
   });
 
-  it('shows active operations and lets the user pause or cancel them', () => {
+  it('shows active operations and lets the user pause or cancel them', async () => {
     const onToggleIndexing = vi.fn();
     const onCancelSearch = vi.fn();
     const onCancelSort = vi.fn();
@@ -133,6 +133,7 @@ describe('WorkspacePanel', () => {
       />,
     );
 
+    await screen.findByText('workspace.operations.history.empty');
     fireEvent.click(screen.getByRole('button', { name: 'workspace.operations.pauseIndexing' }));
     fireEvent.click(screen.getByRole('button', { name: 'workspace.operations.cancelSearch' }));
     fireEvent.click(screen.getByRole('button', { name: 'workspace.operations.cancelSort' }));

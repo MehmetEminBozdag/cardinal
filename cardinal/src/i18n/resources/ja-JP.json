@@ -82,7 +82,22 @@
     "moveToTrash_other": "{{count}}アイテムをゴミ箱に移動...",
     "confirmTrash_one": "選択した項目をゴミ箱に移動しますか?",
     "confirmTrash_other": "選択した{{count}}項目をゴミ箱に移動しますか？",
-    "trashFailed": "アイテムはゴミ箱に移動できません。"
+    "trashFailed": "アイテムはゴミ箱に移動できません。",
+    "confirmDelete_one": "選択した項目をすぐに削除しますか？この操作は取り消せません。",
+    "confirmDelete_other": "選択した{{count}}項目をすぐに削除しますか？この操作は取り消せません。",
+    "deleteFailed": "項目を削除できませんでした。",
+    "openWith": "このアプリケーションで開く",
+    "openWithDefault": "{{name}}（デフォルト）",
+    "removeDownload": "ダウンロードを削除（クラウドに残す）",
+    "removeDownloadFailed_one": "ローカルコピーを削除できませんでした。",
+    "removeDownloadFailed_other": "{{count}}項目のローカルコピーを削除できませんでした。",
+    "trashCloud_one": "すべての場所から削除（クラウドのゴミ箱へ）…",
+    "trashCloud_other": "{{count}}項目をすべての場所から削除（クラウドのゴミ箱へ）…",
+    "confirmTrashCloud_one": "選択したクラウド項目をこのMacとクラウドの両方から削除しますか？サービスのゴミ箱に保管され（Google Drive：30日間）、そこから復元できます。",
+    "confirmTrashCloud_other": "選択した{{count}}個のクラウド項目をこのMacとクラウドの両方から削除しますか？サービスのゴミ箱に保管され（Google Drive：30日間）、そこから復元できます。",
+    "confirmDeleteCloud_one": "選択したクラウド項目をすぐに削除しますか？クラウドからも削除されます。ゴミ箱にコピーが残るかはサービスによります。",
+    "confirmDeleteCloud_other": "選択した{{count}}個のクラウド項目をすぐに削除しますか？クラウドからも削除されます。ゴミ箱にコピーが残るかはサービスによります。",
+    "rescanFolder": "再スキャン（サブフォルダを含む）"
   },
   "statusBar": {
     "tabs": {
@@ -113,7 +128,14 @@
     "resultsCount_other": "{{formatted}} 件",
     "duration": "{{value}} ミリ秒",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "結果 • 所要時間"
+    "resultsTitle": "結果 • 所要時間",
+    "folderSizes": {
+      "label": "フォルダサイズ：",
+      "hint": "前回の完全スキャンからの経過時間。CardinalはMacがアイドル状態のときに1日1回再スキャンします。",
+      "scanning": "スキャン中…",
+      "never": "未スキャン",
+      "refresh": "今すぐ再スキャン"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +204,46 @@
     },
     "save": "保存",
     "reset": "既定値に戻す",
-    "close": "閉じる"
+    "close": "閉じる",
+    "behavior": {
+      "title": "動作",
+      "liveSearchRefresh": {
+        "label": "検索結果をリアルタイムで更新",
+        "hint": "ファイルが追加、名称変更、削除されたときに現在の検索を再実行します。"
+      },
+      "folderSizesInSearch": {
+        "label": "検索結果にフォルダのサイズを表示",
+        "hint": "「サイズ」列に測定済みのフォルダサイズを表示します。⏳は測定後に変更されたことを示します。"
+      },
+      "fadeCloudItems": {
+        "label": "クラウドの項目を薄く表示",
+        "hint": "このMacに完全にはダウンロードされていないクラウド上のファイルやフォルダを薄く表示します。"
+      },
+      "dailySizeRefresh": {
+        "label": "フォルダサイズを毎日更新",
+        "hint": "1日1回、Macを使用しておらず、負荷が低いときにフォルダサイズを再スキャンします。"
+      },
+      "sizeScanFresh": {
+        "label": "最近のサイズスキャン結果を再利用",
+        "hint": "指定した時間内にスキャンしたフォルダは、開いても再スキャンしません。",
+        "options": {
+          "0": "毎回スキャン",
+          "15": "15分",
+          "60": "1時間",
+          "360": "6時間",
+          "1440": "1日"
+        }
+      },
+      "sizeUnits": {
+        "label": "サイズの単位",
+        "hint": "10進法ではFinderと同じ単位を使い、2進法では1024バイトを基準にします。",
+        "decimal": "10進法（1 KB = 1000 B）",
+        "binary": "2進法（1 KiB = 1024 B）"
+      },
+      "defaultSizeView": {
+        "label": "「サイズ」タブの初期表示"
+      }
+    }
   },
   "language": {
     "label": "言語",
@@ -305,6 +366,12 @@
         "completed": "{{count}}アイテムの移動",
         "failed": "{{count}}のアイテムを移動する失敗"
       },
+      "delete": "すぐに削除",
+      "deleteStates": {
+        "running": "{{count}}項目を削除中",
+        "completed": "{{count}}項目を削除しました",
+        "failed": "{{count}}項目を削除できませんでした"
+      },
       "running": "ランニング",
       "paused": "一時停止",
       "pauseIndexing": "インデックス作成を一時停止",
@@ -327,7 +394,8 @@
         "sources": {
           "contextMenu": "ゴミ箱に移動",
           "appUninstall": "アプリのアンインストール",
-          "orphans": "持ち主のいない残骸"
+          "orphans": "持ち主のいない残骸",
+          "permanentDelete": "すぐに削除"
         }
       }
     }
@@ -337,21 +405,28 @@
     "smallFiles_other": "小さなファイル {{formatted}} 個 (< 1 MB)",
     "unreadable_one": "{{formatted}} 個のフォルダを読み取れません — フルディスクアクセスを許可してください",
     "unreadable_other": "{{formatted}} 個のフォルダを読み取れません — フルディスクアクセスを許可してください",
-    "unreadableItem_one": "{{count}} 個のサブフォルダを読み取れません",
-    "unreadableItem_other": "{{count}} 個のサブフォルダを読み取れません",
+    "unreadableProtected_one": "保護されたフォルダ{{formatted}}個を読み取れませんでした",
+    "unreadableProtected_other": "保護されたフォルダ{{formatted}}個を読み取れませんでした",
     "breadcrumbs": "フォルダのパス",
     "roots": {
       "label": "スキャン場所",
       "home": "ホームフォルダ",
       "disk": "ディスク全体",
       "pathPlaceholder": "スキャンするフォルダのパス…",
-      "scan": "スキャン"
+      "scan": "スキャン",
+      "cloudHint": "クラウドフォルダをスキャンすると、未ダウンロードのフォルダも一覧化します（名前とサイズのみ、内容は取得しません）。これでクラウド上のサイズが分かります。",
+      "stop": "停止",
+      "stopHint": "スキャンを停止（ここまでの測定は保持）",
+      "remove": "{{path}}をリストから削除",
+      "add": "+ 追加",
+      "addHint": "入力したパス（または表示中のフォルダ）をホームとディスク全体の横に固定"
     },
     "modes": {
       "label": "表示",
       "list": "リスト",
       "treemap": "ツリーマップ",
-      "suggestions": "おすすめ"
+      "suggestions": "おすすめ",
+      "columns": "カラム"
     },
     "actions": {
       "up": "親フォルダ",
@@ -370,10 +445,11 @@
       "idle": "フォルダのサイズを測る場所を選んでください。",
       "scanning": "{{path}} をスキャン中 — {{files}} ファイル、{{size}}",
       "ready": "{{files}} ファイル · {{size}}",
-      "fromSnapshot": "前回のセッションから、更新中",
+      "scannedAgo": "{{ago}}にスキャン",
       "scanTime": "{{seconds}} 秒でスキャン",
       "live": "ライブ",
-      "updating": "更新中…"
+      "updating": "更新中…",
+      "partial": "途中で停止 — 一部のフォルダは以前のサイズ"
     },
     "suggestions": {
       "empty": "50 MB を超える既知のキャッシュや一時フォルダは見つかりませんでした。ホームフォルダをスキャンしてください。",
@@ -497,6 +573,47 @@
       "trash": "ゴミ箱: {{size}}",
       "hint": "現在の空き: {{now}}。Finder の値はパージ可能な領域も含みます。",
       "trashHint": "ゴミ箱に入れた項目は、ゴミ箱を空にするまで容量を空けません。"
+    },
+    "unreadableSelf": "このフォルダを読み取れませんでした",
+    "unreadableDialog": {
+      "title": "読み取れなかったフォルダ",
+      "close": "閉じる",
+      "intro": "サイズスキャンはこれらのフォルダをスキップするため、中身は数えられません。パスをクリックするとFinderに表示します。",
+      "loading": "読み込み中…",
+      "truncated": "{{total}}個中{{shown}}個のフォルダを表示しています。",
+      "reveal": "Finderに表示",
+      "reasons": {
+        "permission": {
+          "title": "所有者のみ",
+          "why": "これらのフォルダは所有者（通常はシステム管理用のroot）しか開けません。フルディスクアクセスは所有者を変えないため、アプリの権限では開けません。"
+        },
+        "protected": {
+          "title": "macOSにより保護",
+          "why": "システム整合性保護またはmacOSのプライバシー規則により、フルディスクアクセスがあっても開けません。"
+        },
+        "missing": {
+          "title": "存在しません",
+          "why": "これらのフォルダはスキャン後に削除または名前変更されました。"
+        },
+        "other": {
+          "title": "その他のエラー",
+          "why": "別の理由で読み取りに失敗しました（例：接続が切れたディスク）。"
+        }
+      }
+    },
+    "measure": {
+      "label": "並べ替え",
+      "disk": "ディスク上",
+      "cloud": "クラウド上",
+      "cloudOnly_one": "未ダウンロードのクラウドフォルダ{{formatted}}個",
+      "cloudOnly_other": "未ダウンロードのクラウドフォルダ{{formatted}}個",
+      "cloudOnlyHint": "内容は数えられていません。含めるには上のボタンからクラウドフォルダをスキャンしてください。"
+    },
+    "columns": {
+      "label": "サイズ順のフォルダをカラムごとに表示",
+      "hint": "スクロール：ズーム · Shift+スクロール：横移動 · 中ボタン：ドラッグ · ダブルクリック：開く",
+      "items_one": "{{count}}項目",
+      "items_other": "{{count}}項目"
     }
   },
   "apps": {
@@ -576,6 +693,18 @@
   "dialog": {
     "cancel": "キャンセル",
     "moveToTrash": "ゴミ箱に入れる",
+    "deleteImmediately": "すぐに削除",
     "ok": "OK"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "前回のサイズスキャンによるフォルダサイズ",
+      "stale": "前回のスキャン以降にフォルダが変更されました。サイズは最新でない可能性があります",
+      "incomplete": "内部の一部のフォルダを読み取れませんでした。実際のサイズはこれより大きい可能性があります"
+    },
+    "cloud": {
+      "online": "クラウドのみ：このMacではほとんど容量を使いません",
+      "partial": "クラウド項目：このMacで使う容量はダウンロード状況によって変わります"
+    }
   }
 }

@@ -15,7 +15,7 @@ export type LoggedItem = {
 
 export type OperationLogEntry = {
   time: number;
-  source: 'contextMenu' | 'appUninstall' | 'orphans';
+  source: 'contextMenu' | 'appUninstall' | 'orphans' | 'permanentDelete';
   app?: string;
   items: LoggedItem[];
   receipts?: string[];

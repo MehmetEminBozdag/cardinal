@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
+import '../../i18n/config';
 import { FileRow } from '../FileRow';
 
 const baseItem = {

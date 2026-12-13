@@ -38,7 +38,10 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
-use tauri::{ActivationPolicy, AppHandle, State};
+use tauri::{
+    ActivationPolicy, AppHandle, State,
+    ipc::{InvokeResponseBody, IpcResponse},
+};
 use tracing::{error, info, warn};
 
 #[derive(Debug, Clone)]
@@ -78,7 +81,7 @@ pub struct NodeInfoRequest {
 
 #[derive(Debug)]
 pub struct MetadataSortRequest {
-    pub results: Vec<SlabIndex>,
+    pub results: Arc<Vec<SlabIndex>>,
     pub sort: SortStatePayload,
     pub generation: u64,
     pub active_generation: Arc<AtomicU64>,
@@ -107,10 +110,34 @@ impl<T> LatestRequestSlot<T> {
     }
 }
 
-#[derive(Default)]
-struct SortedViewCache {
-    slab_indices: Vec<SlabIndex>,
-    nodes: Vec<SearchResultNode>,
+// Keep only the most recent large result set. A sort references this exact
+// sequence, never "whatever the latest search returned".
+const BINARY_THRESHOLD: usize = 16_384;
+struct SearchSnapshot {
+    id: u64,
+    indices: Arc<Vec<SlabIndex>>,
+}
+
+fn snapshot_results(
+    snapshot: &Mutex<Option<SearchSnapshot>>,
+    id: u64,
+) -> Option<Arc<Vec<SlabIndex>>> {
+    snapshot
+        .lock()
+        .as_ref()
+        .filter(|s| s.id == id)
+        .map(|s| s.indices.clone())
+}
+
+fn append_indices(bytes: &mut Vec<u8>, results: &[SlabIndex]) {
+    for index in results {
+        bytes.extend_from_slice(&(index.get() as u32).to_le_bytes());
+    }
+}
+
+pub struct IconViewport {
+    pub viewport: Vec<SlabIndex>,
+    pub cached: std::collections::HashSet<SlabIndex>,
 }
 
 pub struct SearchState {
@@ -118,13 +145,13 @@ pub struct SearchState {
     node_info_tx: Sender<NodeInfoRequest>,
     metadata_sort_tx: Sender<()>,
     metadata_sort_pending: Arc<LatestRequestSlot<MetadataSortRequest>>,
-    icon_viewport_tx: Sender<(u64, Vec<SlabIndex>)>,
+    icon_viewport_tx: Sender<IconViewport>,
     rescan_tx: Sender<CancellationToken>,
     watch_config_tx: Sender<WatchConfigUpdate>,
     indexing_control_tx: Sender<bool>,
     indexing_paused: Arc<AtomicBool>,
     metadata_sort_generation: Arc<AtomicU64>,
-    sorted_view_cache: Mutex<Option<SortedViewCache>>,
+    search_snapshot: Mutex<Option<SearchSnapshot>>,
     pub(crate) update_window_state_tx: Sender<()>,
 }
 
@@ -135,7 +162,7 @@ impl SearchState {
         node_info_tx: Sender<NodeInfoRequest>,
         metadata_sort_tx: Sender<()>,
         metadata_sort_pending: Arc<LatestRequestSlot<MetadataSortRequest>>,
-        icon_viewport_tx: Sender<(u64, Vec<SlabIndex>)>,
+        icon_viewport_tx: Sender<IconViewport>,
         rescan_tx: Sender<CancellationToken>,
         watch_config_tx: Sender<WatchConfigUpdate>,
         indexing_control_tx: Sender<bool>,
@@ -154,7 +181,7 @@ impl SearchState {
             indexing_control_tx,
             indexing_paused,
             metadata_sort_generation,
-            sorted_view_cache: Mutex::new(None),
+            search_snapshot: Mutex::new(None),
             update_window_state_tx,
         }
     }
@@ -211,34 +238,11 @@ impl SearchState {
         })
     }
 
-    fn fetch_sorted_nodes(&self, slab_indices: &[SlabIndex]) -> Vec<SearchResultNode> {
-        if slab_indices.is_empty() {
-            return Vec::new();
-        }
-
-        let mut cache_guard = self.sorted_view_cache.lock();
-        if let Some(cached) = cache_guard
-            .as_ref()
-            .filter(|cache| cache.slab_indices == slab_indices)
-            .map(|cache| cache.nodes.clone())
-        {
-            return cached;
-        }
-
-        let nodes = self.request_nodes(slab_indices.to_vec());
-        *cache_guard = Some(SortedViewCache {
-            slab_indices: slab_indices.to_vec(),
-            nodes: nodes.clone(),
-        });
-        nodes
-    }
-
     fn request_metadata_sort(
         &self,
-        results: Vec<SlabIndex>,
+        results: Arc<Vec<SlabIndex>>,
         sort: SortStatePayload,
-    ) -> Vec<SlabIndex> {
-        let fallback = results.clone();
+    ) -> Result<Vec<SlabIndex>, String> {
         let (response_tx, response_rx) = bounded::<Vec<SlabIndex>>(1);
         let generation = self.metadata_sort_generation.fetch_add(1, Ordering::SeqCst) + 1;
         let request = MetadataSortRequest {
@@ -255,14 +259,13 @@ impl SearchState {
             Ok(()) | Err(TrySendError::Full(())) => {}
             Err(TrySendError::Disconnected(())) => {
                 error!("Failed to notify background metadata sorter");
-                return fallback;
+                return Err("Metadata sorter unavailable".into());
             }
         }
 
-        response_rx.recv().unwrap_or_else(|error| {
-            error!("Failed to receive metadata sort result: {error:?}");
-            fallback
-        })
+        response_rx
+            .recv()
+            .map_err(|error| format!("Metadata sort failed: {error}"))
     }
 
     fn cancel_metadata_sort(&self) {
@@ -344,10 +347,17 @@ pub(crate) fn normalize_watch_config(
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NodeInfo {
     pub path: String,
     pub metadata: Option<NodeInfoMetadata>,
     pub icon: Option<String>,
+    /// Size from the folder size tree (directories only, when scanned).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder_size: Option<folder_size::FolderSize>,
+    /// Set when the item is a cloud item that is not (fully) on this Mac.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<crate::cloud_files::CloudState>,
 }
 
 #[derive(Serialize, Default)]
@@ -412,13 +422,52 @@ pub async fn toggle_quicklook(app_handle: AppHandle, items: Vec<QuickLookItemInp
     }
 }
 
-#[tauri::command]
-pub async fn search(
+fn search_response(
+    response: SearchResponse,
+    version: u64,
+    snapshot: &Mutex<Option<SearchSnapshot>>,
+) -> Result<InvokeResponseBody, String> {
+    if response.results.len() < BINARY_THRESHOLD {
+        if response.status_code == SearchResponse::OK {
+            snapshot.lock().take();
+        }
+        return response.body().map_err(|error| error.to_string());
+    }
+    let mut guard = snapshot.lock();
+    let id = match guard.as_ref() {
+        Some(previous) if *previous.indices == response.results => previous.id,
+        _ => {
+            *guard = Some(SearchSnapshot {
+                id: version,
+                indices: Arc::new(response.results),
+            });
+            version
+        }
+    };
+    let indices = guard.as_ref().unwrap().indices.clone();
+    drop(guard);
+    // Wire format shared with decodeSearchResponse: LE count, LE u32 IDs,
+    // then UTF-8 JSON for the small, variable-length search details.
+    let mut bytes = Vec::with_capacity(4 + indices.len() * 4 + 256);
+    bytes.extend_from_slice(&(indices.len() as u32).to_le_bytes());
+    append_indices(&mut bytes, &indices);
+    serde_json::to_writer(
+        &mut bytes,
+        &serde_json::json!({
+            "snapshotId": id, "highlights": response.highlights, "statusCode": response.status_code
+        }),
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(InvokeResponseBody::Raw(bytes))
+}
+
+#[tauri::command(async)]
+pub fn search(
     directory_query: Option<String>,
     query: Option<String>,
     options: Option<SearchOptionsPayload>,
     state: State<'_, SearchState>,
-) -> Result<SearchResponse, String> {
+) -> Result<InvokeResponseBody, String> {
     search_activity::note_search_activity();
 
     let options = options.unwrap_or_default();
@@ -460,12 +509,20 @@ pub async fn search(
         }
     })
     .map_err(|e| format!("Failed to process search result: {e:?}"))
+    .and_then(|response| {
+        search_response(
+            response,
+            cancellation_token.version(),
+            &state.search_snapshot,
+        )
+    })
 }
 
 #[tauri::command(async)]
 pub fn get_nodes_info(
     results: Vec<SlabIndex>,
     include_icons: Option<bool>,
+    defer_icons: Option<bool>,
     state: State<'_, SearchState>,
 ) -> Vec<NodeInfo> {
     if results.is_empty() {
@@ -475,11 +532,40 @@ pub fn get_nodes_info(
     let include_icons = include_icons.unwrap_or(true);
     let nodes = state.request_nodes(results);
 
+    // Viewport requests (with icons) also carry what the rows show beyond the index: folder
+    // sizes and cloud state. Bulk path lookups (selection resolution) skip both.
+    let is_dir = |node: &SearchResultNode| {
+        node.metadata
+            .as_ref()
+            .is_some_and(|metadata| metadata.r#type() == NodeFileType::Dir)
+    };
+    let folder_sizes = if include_icons {
+        let dirs: Vec<std::path::PathBuf> = nodes
+            .iter()
+            .filter(|node| is_dir(node))
+            .map(|node| node.path.clone())
+            .collect();
+        crate::folder_sizes::folder_sizes_for(&dirs)
+    } else {
+        Vec::new()
+    };
+    let mut folder_sizes = folder_sizes.into_iter();
+    let cloud_roots = include_icons.then(crate::cloud_files::CloudRoots::current);
+
     nodes
         .into_iter()
-        .map(|SearchResultNode { path, metadata }| {
+        .map(|node| {
+            let folder_size = if include_icons && is_dir(&node) {
+                folder_sizes.next().flatten()
+            } else {
+                None
+            };
+            let cloud = cloud_roots
+                .as_ref()
+                .and_then(|roots| roots.state(&node.path));
+            let SearchResultNode { path, metadata } = node;
             let path = path.to_string_lossy().into_owned();
-            let icon = if include_icons {
+            let icon = if include_icons && !defer_icons.unwrap_or_default() {
                 fs_icon::icon_of_path_ns(&path).map(|data| {
                     format!(
                         "data:image/png;base64,{}",
@@ -493,6 +579,8 @@ pub fn get_nodes_info(
                 path,
                 icon,
                 metadata: metadata.as_ref().map(NodeInfoMetadata::from_metadata),
+                folder_size,
+                cloud,
             }
         })
         .collect()
@@ -545,19 +633,34 @@ pub fn cancel_duplicate_scan() {
 
 #[tauri::command(async)]
 pub fn get_sorted_view(
-    results: Vec<SlabIndex>,
+    results: Option<Vec<SlabIndex>>,
+    snapshot_id: Option<u64>,
     sort: Option<SortStatePayload>,
     state: State<'_, SearchState>,
-) -> Vec<SlabIndex> {
-    if results.is_empty() || sort.is_none() {
-        return results;
+) -> Result<InvokeResponseBody, String> {
+    if let Some(id) = snapshot_id {
+        let sort = sort
+            .filter(|s| s.key.uses_metadata())
+            .ok_or("Invalid snapshot sort")?;
+        let indices = snapshot_results(&state.search_snapshot, id).ok_or("snapshot_expired")?;
+        let ordered = state.request_metadata_sort(indices, sort)?;
+        let mut bytes = Vec::with_capacity(ordered.len() * 4);
+        append_indices(&mut bytes, &ordered);
+        return Ok(InvokeResponseBody::Raw(bytes));
     }
-
-    let sort_state = sort.expect("checked above");
+    let results = results.ok_or("Missing results")?;
+    let Some(sort_state) = sort.filter(|_| !results.is_empty()) else {
+        return results.body().map_err(|e| e.to_string());
+    };
     if sort_state.key.uses_metadata() {
-        return state.request_metadata_sort(results, sort_state);
+        return state
+            .request_metadata_sort(Arc::new(results), sort_state)?
+            .body()
+            .map_err(|e| e.to_string());
     }
-    let nodes = state.fetch_sorted_nodes(&results);
+    // Slab IDs can be reused after filesystem changes. Resolve paths against
+    // the current index instead of reusing names cached for a previous search.
+    let nodes = state.request_nodes(results.clone());
     let mut entries: Vec<SortEntry> = results
         .into_iter()
         .zip(nodes)
@@ -566,12 +669,25 @@ pub fn get_sorted_view(
 
     sort_entries(&mut entries, &sort_state);
 
-    entries.into_iter().map(|entry| entry.slab_index).collect()
+    entries
+        .into_iter()
+        .map(|entry| entry.slab_index)
+        .collect::<Vec<_>>()
+        .body()
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
-pub fn update_icon_viewport(id: u64, viewport: Vec<SlabIndex>, state: State<'_, SearchState>) {
-    if let Err(e) = state.icon_viewport_tx.send((id, viewport)) {
+pub fn update_icon_viewport(
+    viewport: Vec<SlabIndex>,
+    cached: Option<std::collections::HashSet<SlabIndex>>,
+    state: State<'_, SearchState>,
+) {
+    let update = IconViewport {
+        viewport,
+        cached: cached.unwrap_or_default(),
+    };
+    if let Err(e) = state.icon_viewport_tx.send(update) {
         error!("Failed to send icon viewport update: {e:?}");
     }
 }
@@ -737,6 +853,71 @@ pub async fn move_to_trash(paths: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Removes one path for good, bypassing the Trash. A symlink is removed itself and never
+/// followed; directories are removed recursively (std does not follow nested symlinks).
+fn delete_path_permanently(path: &std::path::Path) -> std::io::Result<()> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    if metadata.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
+}
+
+/// Finder's "Delete Immediately": same path validation as Move to Trash, but the items are
+/// removed outright. Each item is attempted independently and logged with its own outcome.
+#[tauri::command]
+pub async fn delete_permanently(paths: Vec<String>) -> Result<(), String> {
+    let validated = validate_trash_paths(&paths)?;
+    let outcomes = tauri::async_runtime::spawn_blocking(move || {
+        validated
+            .into_iter()
+            .map(|path| {
+                let size = crate::folder_sizes::size_of(path.as_std_path());
+                let result = delete_path_permanently(path.as_std_path())
+                    .map_err(|error| format!("Could not delete {path}: {error}"));
+                (path, size, result)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|error| format!("Delete operation failed: {error}"))?;
+
+    let logged = outcomes
+        .iter()
+        .map(|(path, size, result)| crate::operation_log::LoggedItem {
+            path: path.to_string(),
+            trashed_to: None,
+            size: *size,
+            admin: false,
+            ok: result.is_ok(),
+            error: result.as_ref().err().cloned(),
+        })
+        .collect();
+    crate::operation_log::record(crate::operation_log::LogEntry::now(
+        crate::operation_log::Source::PermanentDelete,
+        None,
+        logged,
+    ));
+
+    let deleted: Vec<&PathBuf> = outcomes
+        .iter()
+        .filter(|(_, _, result)| result.is_ok())
+        .map(|(path, _, _)| path)
+        .collect();
+    crate::folder_sizes::forget_paths(&deleted);
+
+    let failures: Vec<&String> = outcomes
+        .iter()
+        .filter_map(|(_, _, result)| result.as_ref().err())
+        .collect();
+    match failures.first() {
+        None => Ok(()),
+        Some(first) if failures.len() == 1 => Err((*first).clone()),
+        Some(first) => Err(format!("{first} (and {} more)", failures.len() - 1)),
+    }
+}
+
 #[tauri::command]
 pub async fn start_logic(
     watch_root: String,
@@ -831,6 +1012,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn large_search_preserves_wire_order_and_expires_old_snapshot() {
+        let snapshot = Mutex::new(None);
+        let mut results: Vec<_> = (0..BINARY_THRESHOLD).rev().map(SlabIndex::new).collect();
+        results[0] = SlabIndex::new(u32::MAX as usize - 1);
+        let response = SearchResponse {
+            results: results.clone(),
+            highlights: vec!["İş".into()],
+            status_code: SearchResponse::OK,
+        };
+        let InvokeResponseBody::Raw(bytes) = search_response(response, 7, &snapshot).unwrap()
+        else {
+            panic!("expected binary search response");
+        };
+        assert_eq!(
+            u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize,
+            results.len()
+        );
+        let end = 4 + 4 * results.len();
+        assert!(
+            bytes[4..end]
+                .chunks_exact(4)
+                .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
+                .eq(results.iter().map(SlabIndex::get))
+        );
+        let header: serde_json::Value = serde_json::from_slice(&bytes[end..]).unwrap();
+        assert_eq!(header["snapshotId"], 7);
+        assert_eq!(header["highlights"][0], "İş");
+        assert_eq!(*snapshot_results(&snapshot, 7).unwrap(), results);
+        assert!(snapshot_results(&snapshot, 8).is_none());
+        let small = search_response(SearchResponse::default(), 9, &snapshot).unwrap();
+        assert!(matches!(small, InvokeResponseBody::Json(_)));
+        assert!(snapshot_results(&snapshot, 7).is_none());
+    }
+
+    #[test]
     fn metadata_sort_pending_slot_retains_only_the_latest_request() {
         let slot = LatestRequestSlot::default();
 
@@ -911,5 +1127,34 @@ mod tests {
                 PathBuf::from("/tmp/project")
             ]
         );
+    }
+
+    #[test]
+    fn delete_path_permanently_removes_files_dirs_and_links_without_following_them() {
+        let root = tempfile::tempdir().unwrap();
+        let kept = root.path().join("kept");
+        std::fs::create_dir(&kept).unwrap();
+        std::fs::write(kept.join("keep.txt"), b"keep").unwrap();
+
+        let file = root.path().join("file.txt");
+        std::fs::write(&file, b"x").unwrap();
+        delete_path_permanently(&file).unwrap();
+        assert!(!file.exists());
+
+        let dir = root.path().join("dir");
+        std::fs::create_dir_all(dir.join("nested")).unwrap();
+        std::fs::write(dir.join("nested/inner.txt"), b"x").unwrap();
+        std::os::unix::fs::symlink(&kept, dir.join("link-to-kept")).unwrap();
+        delete_path_permanently(&dir).unwrap();
+        assert!(!dir.exists());
+        assert!(kept.join("keep.txt").exists());
+
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(&kept, &link).unwrap();
+        delete_path_permanently(&link).unwrap();
+        assert!(std::fs::symlink_metadata(&link).is_err());
+        assert!(kept.join("keep.txt").exists());
+
+        assert!(delete_path_permanently(&root.path().join("missing")).is_err());
     }
 }

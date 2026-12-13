@@ -9,6 +9,21 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
 }));
 
+const fsEventListeners = vi.hoisted(() => new Set<(payload: unknown) => void>());
+
+vi.mock('../../runtime/tauriEventRuntime', () => ({
+  subscribeFSEventsBatch: (listener: (payload: unknown) => void) => {
+    fsEventListeners.add(listener);
+    return () => fsEventListeners.delete(listener);
+  },
+}));
+
+const emitFSEvents = () => {
+  fsEventListeners.forEach((listener) =>
+    listener([{ path: '/Users/me/Downloads/new.txt', flagBits: 0, eventId: 1, timestamp: 1 }]),
+  );
+};
+
 const mockedInvoke = vi.mocked(invoke);
 
 const searchResponse = (results: SlabIndex[] = []) => ({
@@ -250,5 +265,130 @@ describe('useFileSearch', () => {
       expect(result.current.searchParams.query).toBe('holiday');
       expect(result.current.state.currentQuery).toBe('holiday');
     });
+  });
+
+  describe('live refresh on filesystem changes', () => {
+    const countSearchCalls = () =>
+      mockedInvoke.mock.calls.filter(([command]) => command === 'search').length;
+
+    it('re-runs the active query and keeps the view position when results change', async () => {
+      mockSearchSuccess([1 as SlabIndex]);
+      const { result } = await renderReadySearchHook();
+
+      act(() => {
+        result.current.queueSearch('report', { immediate: true });
+      });
+      await waitFor(() => expect(result.current.state.currentQuery).toBe('report'));
+      const { resultsVersion, viewResetVersion } = result.current.state;
+      const callsBefore = countSearchCalls();
+
+      mockSearchSuccess([1 as SlabIndex, 2 as SlabIndex]);
+      act(() => {
+        emitFSEvents();
+      });
+
+      await waitFor(() => expect(result.current.state.results).toEqual([1, 2]));
+      expect(countSearchCalls()).toBe(callsBefore + 1);
+      expect(result.current.state.resultsVersion).toBe(resultsVersion + 1);
+      expect(result.current.state.viewResetVersion).toBe(viewResetVersion);
+      expect(result.current.state.showLoadingUI).toBe(false);
+    });
+
+    it('coalesces a burst of events into one refresh and skips unchanged results', async () => {
+      mockSearchSuccess([1 as SlabIndex]);
+      const { result } = await renderReadySearchHook();
+
+      act(() => {
+        result.current.queueSearch('report', { immediate: true });
+      });
+      await waitFor(() => expect(result.current.state.currentQuery).toBe('report'));
+      const stateBefore = result.current.state;
+      const callsBefore = countSearchCalls();
+
+      act(() => {
+        emitFSEvents();
+        emitFSEvents();
+        emitFSEvents();
+      });
+
+      await waitFor(() => expect(countSearchCalls()).toBe(callsBefore + 1));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(result.current.state).toBe(stateBefore);
+    });
+
+    it('refreshes a query that was typed (debounced), not only immediate searches', async () => {
+      mockSearchSuccess([1 as SlabIndex]);
+      const { result } = await renderReadySearchHook();
+
+      act(() => {
+        result.current.queueSearch('report');
+      });
+      await waitFor(() => expect(result.current.state.currentQuery).toBe('report'), {
+        timeout: 2000,
+      });
+      const callsBefore = countSearchCalls();
+
+      mockSearchSuccess([1 as SlabIndex, 2 as SlabIndex]);
+      act(() => {
+        emitFSEvents();
+      });
+
+      await waitFor(() => expect(result.current.state.results).toEqual([1, 2]), {
+        timeout: 2000,
+      });
+      expect(countSearchCalls()).toBe(callsBefore + 1);
+    });
+
+    it('does not refresh the unfiltered full-index view', async () => {
+      mockSearchSuccess([1 as SlabIndex]);
+      await renderReadySearchHook();
+      const callsBefore = countSearchCalls();
+
+      act(() => {
+        emitFSEvents();
+      });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      expect(countSearchCalls()).toBe(callsBefore);
+    });
+
+    it('keeps the last good results when a background refresh fails', async () => {
+      mockSearchSuccess([1 as SlabIndex]);
+      const { result } = await renderReadySearchHook();
+
+      act(() => {
+        result.current.queueSearch('report', { immediate: true });
+      });
+      await waitFor(() => expect(result.current.state.currentQuery).toBe('report'));
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockedInvoke.mockImplementation((command: string) =>
+        command === 'search' ? Promise.reject(new Error('boom')) : Promise.resolve(null),
+      );
+
+      act(() => {
+        emitFSEvents();
+      });
+
+      await waitFor(() => expect(consoleError).toHaveBeenCalled());
+      expect(result.current.state.results).toEqual([1]);
+      expect(result.current.state.searchError).toBeNull();
+      consoleError.mockRestore();
+    });
+  });
+
+  it('reads unsigned IDs and UTF-8 highlights from a binary search response', async () => {
+    const header = new TextEncoder().encode(
+      JSON.stringify({ snapshotId: 78, highlights: ['İş'], statusCode: 0 }),
+    );
+    const payload = new Uint8Array(16 + header.length);
+    payload.set(new Uint8Array(new Uint32Array([3, 0, 0xfffffffe, 29]).buffer));
+    payload.set(header, 16);
+    mockedInvoke.mockImplementation((cmd) =>
+      Promise.resolve(cmd === 'search' ? payload.buffer : 'Ready'),
+    );
+    const { result } = await renderReadySearchHook();
+    expect(result.current.state.results).toEqual([0, 0xfffffffe, 29]);
+    expect(result.current.state.snapshotId).toBe(78);
+    expect(result.current.state.highlightTerms).toEqual(['İş']);
   });
 });

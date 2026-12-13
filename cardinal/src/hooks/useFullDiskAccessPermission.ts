@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  checkFullDiskAccessPermission,
-  requestFullDiskAccessPermission as requestNativeFullDiskAccessPermission,
-} from 'tauri-plugin-macos-permissions-api';
+import { invoke } from '@tauri-apps/api/core';
+import { requestFullDiskAccessPermission as requestNativeFullDiskAccessPermission } from 'tauri-plugin-macos-permissions-api';
 
 export type FullDiskAccessStatus = 'granted' | 'denied';
 
@@ -21,7 +19,9 @@ export function useFullDiskAccessPermission(): UseFullDiskAccessPermissionResult
   const refreshStatus = useCallback(async () => {
     setIsChecking(true);
     try {
-      const authorized = await checkFullDiskAccessPermission();
+      // Native probe that cannot raise per-folder or "data from other apps" dialogs, and
+      // that such a grant cannot satisfy (see full_disk_access.rs).
+      const authorized = await invoke<boolean>('check_full_disk_access');
       if (!hasLoggedPermissionStatusRef.current) {
         console.log('Full Disk Access granted:', authorized);
         hasLoggedPermissionStatusRef.current = true;
@@ -38,6 +38,19 @@ export function useFullDiskAccessPermission(): UseFullDiskAccessPermissionResult
   useEffect(() => {
     void refreshStatus();
   }, [refreshStatus]);
+
+  // The grant is usually made in System Settings while Cardinal waits behind its overlay:
+  // re-check when the user comes back instead of requiring a relaunch.
+  useEffect(() => {
+    if (status === 'granted') {
+      return;
+    }
+    const handleFocus = () => {
+      void refreshStatus();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [refreshStatus, status]);
 
   const requestPermission = useCallback(async () => {
     try {

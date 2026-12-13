@@ -2486,6 +2486,15 @@ button:active:not(:disabled) {
   right: 0;
 }
 
+.virtual-list-marquee {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid rgba(var(--color-accent-rgb), 0.85);
+  background-color: rgba(var(--color-accent-rgb), 0.16);
+  border-radius: 2px;
+}
+
 .virtual-list-overlay {
   position: absolute;
   inset: 0;
@@ -2930,6 +2939,10 @@ button:active:not(:disabled) {
   white-space: nowrap;
 }
 
+.sizes-status .sizes-unreadable-note {
+  cursor: help;
+}
+
 .sizes-status .sizes-link {
   border: none;
   background: transparent;
@@ -3301,4 +3314,260 @@ button:active:not(:disabled) {
   border: none;
   padding: 2px 0;
   cursor: pointer;
+}
+
+/* Cloud items (Google Drive, iCloud, …): their space on this Mac differs from the listed size. */
+.columns.row-cloud:not(.row-selected) > * {
+  opacity: 0.72;
+}
+
+.columns.row-cloud-online:not(.row-selected) > * {
+  opacity: 0.5;
+}
+
+.sizes-row.is-cloud:not(.is-selected) > * {
+  opacity: 0.72;
+}
+
+.sizes-row.is-cloud-online:not(.is-selected) > * {
+  opacity: 0.5;
+}
+
+.size-stale {
+  font-size: 0.85em;
+}
+
+.status-right .status-folder-sizes .status-value {
+  min-width: 0;
+}
+
+.status-folder-sizes-refresh:disabled {
+  opacity: 0.4;
+}
+
+.unreadable-card {
+  max-width: 760px;
+  gap: 8px;
+}
+
+.unreadable-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.unreadable-card__close {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  border-radius: 8px;
+  padding: 4px 12px;
+}
+
+.unreadable-card__intro,
+.unreadable-card__note,
+.unreadable-group__why {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.unreadable-card__error {
+  color: var(--color-danger, #d33);
+}
+
+.unreadable-card__list {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.unreadable-group h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.unreadable-group ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.unreadable-group li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 12px;
+}
+
+.unreadable-path {
+  border: none;
+  background: transparent;
+  color: var(--color-accent);
+  padding: 0;
+  text-align: left;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-all;
+  cursor: pointer;
+}
+
+.unreadable-meta {
+  color: var(--color-muted);
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.sizes-table--cloud .sizes-row {
+  grid-template-columns: minmax(200px, 1fr) 90px 90px minmax(140px, 220px) 90px;
+}
+
+.sizes-measure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.sizes-measure button {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  border-radius: 6px;
+  padding: 2px 10px;
+}
+
+.sizes-measure button.is-active {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #fff;
+}
+
+.sizes-root-cloud {
+  white-space: nowrap;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Deep folders: each crumb is shortened with an ellipsis and opens up while hovered, so the
+   path fits on one line instead of scrolling. */
+.sizes-breadcrumbs {
+  overflow: hidden;
+}
+
+.sizes-breadcrumbs .sizes-crumb {
+  max-width: 140px;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  transition: max-width 120ms ease;
+}
+
+.sizes-breadcrumbs .sizes-crumb.is-current {
+  max-width: 260px;
+  flex-shrink: 0;
+}
+
+.sizes-breadcrumbs .sizes-crumb:hover,
+.sizes-breadcrumbs .sizes-crumb:focus-visible {
+  max-width: 600px;
+  flex-shrink: 0;
+  color: var(--color-text);
+  background: var(--color-hover-bg, rgba(127, 127, 127, 0.14));
+  border-radius: 6px;
+}
+
+.sizes-breadcrumbs .sizes-crumb-sep,
+.sizes-breadcrumbs .sizes-up,
+.sizes-breadcrumbs .sizes-crumb-total,
+.sizes-breadcrumbs .sizes-rescan {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.preferences-section__title {
+  margin: 12px 0 4px;
+  font-weight: 600;
+  color: var(--color-header);
+}
+
+.preferences-hint {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+
+.behavior-preferences {
+  border-top: 1px solid var(--color-border);
+  padding-top: 8px;
+  margin-top: 8px;
+}
+
+.sizes-root {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
+.sizes-root button.is-stop {
+  border-color: var(--color-danger, #d33);
+  color: var(--color-danger, #d33);
+}
+
+.sizes-root__remove {
+  margin-left: -4px;
+  border: none;
+  background: transparent;
+  color: var(--color-muted);
+  padding: 0 4px;
+  visibility: hidden;
+}
+
+.sizes-root:hover .sizes-root__remove {
+  visibility: visible;
+}
+
+.size-columns {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #2b2c30;
+  cursor: default;
+}
+
+.size-columns canvas {
+  display: block;
+}
+
+.size-columns__hint {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+
+.sizes-root-cloud button {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sizes-roots {
+  flex-wrap: wrap;
+  min-width: 0;
 }

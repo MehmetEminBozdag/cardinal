@@ -218,7 +218,7 @@ impl SearchCache {
         .unwrap()
     }
 
-    /// This function is expected to be called with WalkData which metadata is not fetched.
+    /// Retains metadata when requested by the caller.
     /// If cancelled during walking, None is returned.
     pub fn walk_fs_with_walk_data<F>(
         walk_data: &WalkData<'_, F>,
@@ -319,7 +319,8 @@ impl SearchCache {
     }
 
     pub fn search_empty(&self, cancellation_token: CancellationToken) -> Option<Vec<SlabIndex>> {
-        self.name_index.all_indices(cancellation_token)
+        self.name_index
+            .all_indices_with_capacity(cancellation_token, self.file_nodes.len())
     }
 
     #[cfg(test)]
@@ -571,6 +572,21 @@ impl SearchCache {
             current = next;
         }
         Some(current)
+    }
+
+    /// Direct directory children without path expansion or filesystem access.
+    pub fn directory_children(
+        &self,
+        parent: SlabIndex,
+    ) -> impl Iterator<Item = (SlabIndex, &'static str)> + '_ {
+        self.file_nodes
+            .get(parent)
+            .into_iter()
+            .flat_map(|node| node.children.iter())
+            .filter_map(|&id| {
+                let node = self.file_nodes.get(id)?;
+                (node.file_type_hint() == fswalk::NodeFileType::Dir).then(|| (id, node.name()))
+            })
     }
 
     /// Get all subnode indices of a given node index
@@ -885,41 +901,39 @@ impl SearchCache {
     /// Returns compact metadata without constructing paths for nodes whose metadata is cached.
     /// This is the fast path used by full-index size and date sorting.
     pub fn metadata_for_nodes(&mut self, nodes: &[SlabIndex]) -> Vec<SlabNodeMetadataCompact> {
-        let pending: Vec<_> = nodes
-            .iter()
-            .copied()
-            .map(|node_index| {
-                let state = self.file_nodes.get(node_index).map(|node| node.state());
-                if !matches!(state, Some(State::None)) {
-                    let metadata = self
-                        .file_nodes
-                        .get(node_index)
-                        .map(|node| node.metadata)
-                        .unwrap_or_else(SlabNodeMetadataCompact::unaccessible);
-                    return (node_index, Some(metadata), None);
-                }
-                (node_index, None, self.node_path(node_index))
+        // A normal desktop scan already collected every key. Only allocate paths
+        // and schedule filesystem work for unresolved entries from older caches.
+        let mut pending = Vec::new();
+        let mut metadata = Vec::with_capacity(nodes.len());
+        for (position, &index) in nodes.iter().enumerate() {
+            let value = self
+                .file_nodes
+                .get(index)
+                .map(|node| node.metadata)
+                .unwrap_or_else(SlabNodeMetadataCompact::unaccessible);
+            if value.is_none() {
+                pending.push((position, index, self.node_path(index)));
+            }
+            metadata.push(value);
+        }
+        if pending.is_empty() {
+            return metadata;
+        }
+
+        let resolved: Vec<_> = pending
+            .into_par_iter()
+            .map(|(position, index, path)| {
+                let value = path
+                    .and_then(|p| std::fs::symlink_metadata(p).ok())
+                    .map(|m| SlabNodeMetadataCompact::some(m.into()))
+                    .unwrap_or_else(SlabNodeMetadataCompact::unaccessible);
+                (position, index, value)
             })
             .collect();
-
-        let metadata: Vec<_> = pending
-            .par_iter()
-            .map(|(_, cached, path)| {
-                cached.unwrap_or_else(|| {
-                    path.as_ref()
-                        .and_then(|path| std::fs::symlink_metadata(path).ok())
-                        .map(|metadata| SlabNodeMetadataCompact::some(metadata.into()))
-                        .unwrap_or_else(SlabNodeMetadataCompact::unaccessible)
-                })
-            })
-            .collect();
-
-        for ((node_index, cached, _), metadata) in pending.into_iter().zip(metadata.iter().copied())
-        {
-            if cached.is_none()
-                && let Some(node) = self.file_nodes.get_mut(node_index)
-            {
-                node.metadata = metadata;
+        for (position, index, value) in resolved {
+            metadata[position] = value;
+            if let Some(node) = self.file_nodes.get_mut(index) {
+                node.metadata = value;
             }
         }
         metadata
@@ -1098,7 +1112,7 @@ pub enum HandleFSEError {
     Rescan,
 }
 
-/// Note: This function is expected to be called with WalkData which metadata is not fetched.
+/// Build the name index in the same preorder as the sorted walk.
 fn construct_node_slab_name_index(
     parent: Option<SlabIndex>,
     node: &Node,
@@ -1115,7 +1129,7 @@ fn construct_node_slab_name_index(
     unsafe {
         // SAFETY: fswalk sorts each directory's children by name before we recurse,
         // so this preorder traversal visits nodes in lexicographic path order.
-        name_index.add_index_ordered(name, index);
+        name_index.add_interned_ordered(name, index);
     }
     slab[index].children = node
         .children
@@ -1427,6 +1441,27 @@ mod tests {
         let nodes = scoped_search(&mut cache, Some("file:OnlyFile"), None);
 
         assert!(nodes.is_empty());
+    }
+
+    #[test]
+    fn metadata_batch_keeps_positions_and_resolves_only_misses() {
+        let temp = TempDir::new("sort_metadata").unwrap();
+        let path = temp.path().join("file");
+        fs::write(&path, b"abcdef").unwrap();
+        let mut cache = SearchCache::walk_fs(temp.path());
+        let file = cache.node_index_for_path(&path).unwrap();
+        let dir = cache.node_index_for_path(temp.path()).unwrap();
+        let ids = [dir, file, SlabIndex::new(123_456), file];
+        let values = cache.metadata_for_nodes(&ids);
+        assert_eq!(values[0].as_ref().unwrap().size(), -1);
+        assert_eq!(values[1].as_ref().unwrap().size(), 6);
+        assert!(values[2].is_unaccessible());
+        assert_eq!(values[3].as_ref().unwrap().size(), 6);
+        fs::remove_file(path).unwrap();
+        assert_eq!(
+            cache.metadata_for_nodes(&ids)[1].as_ref().unwrap().size(),
+            6
+        );
     }
 
     #[test]

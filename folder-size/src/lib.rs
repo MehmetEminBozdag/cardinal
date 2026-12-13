@@ -15,7 +15,7 @@ pub mod suggest;
 pub mod tree;
 pub mod volume;
 
-pub use engine::{Phase, SizeEngine, Status};
+pub use engine::{FolderSize, Phase, SizeEngine, Status, UnreadableDir};
 pub use suggest::{Level, Suggestion};
-pub use tree::{Dir, FileEntry, ItemKind, ListItem, Listing, SizeTree};
+pub use tree::{Dir, FileEntry, ItemKind, ListItem, Listing, SizeTree, TreeNode};
 pub use volume::{VolumeSpace, volume_space};

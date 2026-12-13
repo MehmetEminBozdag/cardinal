@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { getWatchRootValidation, isPathInputValid } from '../utils/watchRoot';
 import ThemeSwitcher from './ThemeSwitcher';
 import LanguageSwitcher from './LanguageSwitcher';
+import { BehaviorPreferences } from './BehaviorPreferences';
+import { resetUserSettings } from '../utils/userSettings';
 
 type PreferencesOverlayProps = {
   open: boolean;
@@ -174,6 +176,7 @@ export function PreferencesOverlay({
     setIgnorePathsInput(defaultIgnorePaths.join('\n'));
     setIgnorePathDraft('');
     setIncludePathsInput(defaultIncludePaths.join('\n'));
+    resetUserSettings();
     onReset();
   };
 
@@ -358,6 +361,7 @@ export function PreferencesOverlay({
             </div>
           </div>
         </div>
+        <BehaviorPreferences />
         <footer className="preferences-card__footer">
           <button
             className="preferences-save"

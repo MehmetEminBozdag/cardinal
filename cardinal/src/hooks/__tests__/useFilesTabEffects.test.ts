@@ -12,7 +12,7 @@ type HookProps = {
   closeQuickLook: () => void;
   updateQuickLook: () => void;
   clearSelection: () => void;
-  resultsVersion: number;
+  viewResetVersion: number;
   virtualListRef: RefObject<VirtualListHandle | null>;
   eventsPanelRef: RefObject<FSEventsPanelHandle | null>;
 };
@@ -48,7 +48,7 @@ describe('useFilesTabEffects', () => {
         closeQuickLook,
         updateQuickLook,
         clearSelection,
-        resultsVersion: 1,
+        viewResetVersion: 1,
         virtualListRef,
         eventsPanelRef,
       },
@@ -79,7 +79,7 @@ describe('useFilesTabEffects', () => {
         closeQuickLook,
         updateQuickLook,
         clearSelection,
-        resultsVersion: 1,
+        viewResetVersion: 1,
         virtualListRef,
         eventsPanelRef,
       },
@@ -95,7 +95,7 @@ describe('useFilesTabEffects', () => {
       closeQuickLook,
       updateQuickLook,
       clearSelection,
-      resultsVersion: 1,
+      viewResetVersion: 1,
       virtualListRef,
       eventsPanelRef,
     });
@@ -117,7 +117,7 @@ describe('useFilesTabEffects', () => {
         closeQuickLook,
         updateQuickLook,
         clearSelection,
-        resultsVersion: 1,
+        viewResetVersion: 1,
         virtualListRef,
         eventsPanelRef,
       },
@@ -132,7 +132,7 @@ describe('useFilesTabEffects', () => {
       closeQuickLook,
       updateQuickLook,
       clearSelection,
-      resultsVersion: 1,
+      viewResetVersion: 1,
       virtualListRef,
       eventsPanelRef,
     });
@@ -145,7 +145,7 @@ describe('useFilesTabEffects', () => {
       closeQuickLook,
       updateQuickLook,
       clearSelection,
-      resultsVersion: 2,
+      viewResetVersion: 2,
       virtualListRef,
       eventsPanelRef,
     });

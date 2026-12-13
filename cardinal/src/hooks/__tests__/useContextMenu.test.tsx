@@ -160,6 +160,10 @@ describe('useContextMenu', () => {
     const trashItem = items.find((item) => item.id === 'context_menu.move_to_trash');
 
     expect(trashItem?.text).toBe('Move 2 Items to Trash…');
+    // Delete Immediately is keyboard-only (Cmd+Option+Backspace), as in Finder.
+    expect(items.some((item) => /delete/i.test(item.id) || /delete/i.test(item.text ?? ''))).toBe(
+      false,
+    );
     trashItem?.action?.();
     await waitFor(() =>
       expect(confirmMock).toHaveBeenCalledWith('Move 2 selected items to Trash?'),
@@ -195,5 +199,89 @@ describe('useContextMenu', () => {
     await vi.runAllTimersAsync();
     expect(confirmMock).toHaveBeenCalledWith('Move 2 selected items to Trash?');
     expect(mocks.invokeMock).not.toHaveBeenCalledWith('move_to_trash', expect.anything());
+  });
+
+  it('offers Open With apps, default first, and opens the selection with the chosen app', async () => {
+    mocks.invokeMock.mockImplementation((command: string) =>
+      command === 'list_open_with_apps'
+        ? Promise.resolve([
+            { name: 'Preview', path: '/Applications/Preview.app', isDefault: true },
+            { name: 'Acrobat', path: '/Applications/Acrobat.app', isDefault: false },
+          ])
+        : Promise.resolve(undefined),
+    );
+    const { result } = renderHook(() => useContextMenu(null), { wrapper });
+
+    result.current.showContextMenu(createEvent(), ['/a.pdf', '/b.pdf']);
+
+    await waitFor(() => expect(mocks.menuNewMock).toHaveBeenCalled());
+    const items = mocks.menuNewMock.mock.calls[0][0].items as Array<{
+      id?: string;
+      text?: string;
+      items?: Array<{ text: string; action: () => void }>;
+    }>;
+    const openWith = items.find((item) => item.id === 'context_menu.open_with');
+    expect(openWith?.text).toBe('Open With');
+    expect(openWith?.items?.map((app) => app.text)).toEqual(['Preview (default)', 'Acrobat']);
+    openWith?.items?.[1].action();
+    expect(mocks.invokeMock).toHaveBeenCalledWith('open_with', {
+      paths: ['/a.pdf', '/b.pdf'],
+      appPath: '/Applications/Acrobat.app',
+    });
+    mocks.invokeMock.mockReset();
+    mocks.invokeMock.mockResolvedValue(undefined);
+  });
+
+  it('offers Remove Download and Delete Everywhere for cloud items only', async () => {
+    const drive = '/Users/me/Library/CloudStorage/GoogleDrive-a/My Drive';
+    mocks.invokeMock.mockImplementation((command: string) =>
+      command === 'evict_local_copies'
+        ? Promise.resolve({ evicted: 1, failed: [] })
+        : Promise.resolve(undefined),
+    );
+    const { result } = renderHook(() => useContextMenu(null), { wrapper });
+
+    result.current.showContextMenu(createEvent(), [`${drive}/movie.mp4`]);
+    await waitFor(() => expect(mocks.menuNewMock).toHaveBeenCalledTimes(1));
+    const cloudItems = mocks.menuNewMock.mock.calls[0][0].items as Array<{
+      id?: string;
+      text?: string;
+      action?: () => void;
+    }>;
+    const remove = cloudItems.find((item) => item.id === 'context_menu.remove_download');
+    expect(remove?.text).toBe('Remove Download (Keep in Cloud)');
+    expect(cloudItems.find((item) => item.id === 'context_menu.move_to_trash')?.text).toBe(
+      'Delete Everywhere (to Cloud Trash)…',
+    );
+    remove?.action?.();
+    expect(mocks.invokeMock).toHaveBeenCalledWith('evict_local_copies', {
+      paths: [`${drive}/movie.mp4`],
+    });
+
+    result.current.showContextMenu(createEvent(), ['/Users/me/Downloads/movie.mp4']);
+    await waitFor(() => expect(mocks.menuNewMock).toHaveBeenCalledTimes(2));
+    const localItems = mocks.menuNewMock.mock.calls[1][0].items as Array<{
+      id?: string;
+      text?: string;
+    }>;
+    expect(localItems.some((item) => item.id === 'context_menu.remove_download')).toBe(false);
+    expect(localItems.find((item) => item.id === 'context_menu.move_to_trash')?.text).toBe(
+      'Move to Trash…',
+    );
+    mocks.invokeMock.mockReset();
+    mocks.invokeMock.mockResolvedValue(undefined);
+  });
+
+  it('shows extra items first, separated from the file items', async () => {
+    const { result } = renderHook(() => useContextMenu(null), { wrapper });
+    const rescan = { id: 'context_menu.rescan_folder', text: 'Rescan', action: vi.fn() };
+
+    result.current.showContextMenu(createEvent(), ['/a'], [rescan]);
+
+    await waitFor(() => expect(mocks.menuNewMock).toHaveBeenCalled());
+    const items = mocks.menuNewMock.mock.calls[0][0].items as Array<{ id?: string; item?: string }>;
+    expect(items[0].id).toBe('context_menu.rescan_folder');
+    expect(items[1].item).toBe('Separator');
+    expect(items[2].id).toBe('context_menu.open_item');
   });
 });

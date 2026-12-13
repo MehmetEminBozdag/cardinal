@@ -5,6 +5,16 @@ export type SearchResultMetadata = Readonly<{
   ctime: number;
 }>;
 
+/** Folder size from the size tree; `stale` when the folder changed since it was measured. */
+export type FolderSizeInfo = Readonly<{
+  size: number;
+  stale: boolean;
+  incomplete: boolean;
+}>;
+
+/** `online`: not downloaded at all; `partial`: cloud folder or partly downloaded file. */
+export type CloudState = 'online' | 'partial';
+
 export type SearchResultItem = Readonly<{
   path: string;
   metadata?: SearchResultMetadata;
@@ -12,12 +22,16 @@ export type SearchResultItem = Readonly<{
   mtime?: number;
   ctime?: number;
   icon?: string;
+  folderSize?: FolderSizeInfo;
+  cloud?: CloudState;
 }>;
 
 export type NodeInfoResponse = Readonly<{
   path: string;
   icon?: string | null;
   metadata?: SearchResultMetadata | null;
+  folderSize?: FolderSizeInfo | null;
+  cloud?: CloudState | null;
   size?: number | null;
   mtime?: number | null;
   ctime?: number | null;

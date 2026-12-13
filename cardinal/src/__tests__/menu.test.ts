@@ -70,5 +70,11 @@ describe('application menu', () => {
       ]),
     );
     expect(mocks.setAsAppMenu).toHaveBeenCalledTimes(1);
+    const updates = mocks.menuItems.find((item) => item.id === 'menu.help_updates');
+    const { openUrl } = await import('@tauri-apps/plugin-opener');
+    (updates?.action as () => void)();
+    expect(openUrl).toHaveBeenCalledWith(
+      'https://github.com/MehmetEminBozdag/cardinal/releases/latest',
+    );
   });
 });

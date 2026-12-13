@@ -1,4 +1,7 @@
-use rayon::{iter::ParallelBridge, prelude::ParallelIterator};
+#[cfg(target_os = "macos")]
+mod bulk;
+
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
 use std::{
@@ -7,7 +10,7 @@ use std::{
     num::NonZeroU64,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    sync::atomic::{AtomicUsize, Ordering},
     time::UNIX_EPOCH,
 };
 
@@ -245,65 +248,25 @@ pub fn walk_it<F: Fn() -> bool + Send + Sync>(walk_data: &WalkData<'_, F>) -> Op
 /// Note: this function will create a Node for the given path even if it's
 /// missing or inaccessible, but the metadata will be None in that case.
 fn walk<F: Fn() -> bool + Send + Sync>(path: &Path, walk_data: &WalkData<'_, F>) -> Option<Node> {
+    if walk_data.is_cancelled() {
+        return None;
+    }
     let metadata = metadata_of_path(path);
-    let children = if metadata.as_ref().map(|x| x.is_dir()).unwrap_or_default() {
+    let children = if metadata.as_ref().is_some_and(Metadata::is_dir) {
         walk_data.num_dirs.fetch_add(1, Ordering::Relaxed);
-        let read_dir = fs::read_dir(path);
-        match read_dir {
-            Ok(entries) => {
-                let cancelled = AtomicBool::new(false);
-                let results: Vec<_> = entries
-                    .into_iter()
-                    .par_bridge()
-                    .map(|entry| {
-                        match &entry {
-                            Ok(entry) => {
-                                if walk_data.is_cancelled() {
-                                    cancelled.store(true, Ordering::Relaxed);
-                                    return None;
-                                }
-                                let path = entry.path();
-                                if walk_data.should_ignore(&path) {
-                                    return None;
-                                }
-                                // doesn't traverse symlink
-                                if let Ok(data) = entry.file_type() {
-                                    if data.is_dir() {
-                                        walk(&path, walk_data)
-                                    } else {
-                                        walk_data.num_files.fetch_add(1, Ordering::Relaxed);
-                                        let name = entry
-                                            .file_name()
-                                            .to_string_lossy()
-                                            .into_owned()
-                                            .into_boxed_str();
-                                        Some(Node {
-                                            children: vec![],
-                                            name,
-                                            metadata: walk_data
-                                                .need_metadata
-                                                .then_some(entry)
-                                                .and_then(|entry| {
-                                                    // doesn't traverse symlink
-                                                    entry.metadata().ok().map(NodeMetadata::from)
-                                                }),
-                                        })
-                                    }
-                                } else {
-                                    None
-                                }
-                            }
-                            Err(_) => None,
-                        }
-                    })
-                    .collect();
-                if cancelled.load(Ordering::Acquire) {
-                    return None;
-                }
-                results.into_iter().flatten().collect()
-            }
-            Err(_) => Vec::new(),
-        }
+        // Outside every ignored subtree no include override can change the decision.
+        let check_paths = walk_data
+            .ignore_directories
+            .iter()
+            .any(|rule| path.starts_with(rule) || rule.starts_with(path));
+        #[cfg(target_os = "macos")]
+        let bulk = walk_data
+            .need_metadata
+            .then(|| bulk::children(path, walk_data, check_paths))
+            .flatten();
+        #[cfg(not(target_os = "macos"))]
+        let bulk: Option<Vec<Node>> = None;
+        bulk.unwrap_or_else(|| portable_children(path, walk_data, check_paths))
     } else {
         walk_data.num_files.fetch_add(1, Ordering::Relaxed);
         Vec::new()
@@ -322,6 +285,59 @@ fn walk<F: Fn() -> bool + Send + Sync>(path: &Path, walk_data: &WalkData<'_, F>)
         name,
         metadata: metadata.map(NodeMetadata::from),
     })
+}
+
+fn portable_children<F: Fn() -> bool + Send + Sync>(
+    path: &Path,
+    walk_data: &WalkData<'_, F>,
+    check_paths: bool,
+) -> Vec<Node> {
+    let mut children = Vec::new();
+    if let Ok(mut entries) = fs::read_dir(path) {
+        // Avoid a synchronized par_bridge iterator per directory. Bound the
+        // batch so very wide directories still respond to cancellation.
+        const BATCH: usize = 2048;
+        loop {
+            let batch: Vec<_> = entries.by_ref().take(BATCH).collect();
+            let last = batch.len() < BATCH;
+            let nodes = batch.into_par_iter().filter_map(|entry| {
+                let entry = entry.ok()?;
+                if walk_data.is_cancelled() {
+                    return None;
+                }
+                let path = check_paths.then(|| entry.path());
+                if path.as_ref().is_some_and(|p| walk_data.should_ignore(p)) {
+                    return None;
+                }
+                if entry.file_type().ok()?.is_dir() {
+                    return walk(&path.unwrap_or_else(|| entry.path()), walk_data);
+                }
+                walk_data.num_files.fetch_add(1, Ordering::Relaxed);
+                Some(Node {
+                    children: Vec::new(),
+                    name: entry
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                        .into_boxed_str(),
+                    // DirEntry::metadata does not follow symlinks.
+                    metadata: walk_data
+                        .need_metadata
+                        .then(|| entry.metadata().ok())
+                        .flatten()
+                        .map(NodeMetadata::from),
+                })
+            });
+            children.par_extend(nodes);
+            if walk_data.is_cancelled() {
+                break;
+            }
+            if last {
+                break;
+            }
+        }
+    }
+    children
 }
 
 fn handle_error_and_retry(failed: &Error) -> bool {
@@ -426,6 +442,35 @@ mod tests {
             }
         }
         assert_no_file_metadata(root_node);
+    }
+
+    #[test]
+    fn batches_preserve_order_metadata_and_nested_overrides() {
+        let tmp = TempDir::new("walk_batches").unwrap();
+        let root = tmp.path();
+        for i in 0..2051 {
+            fs::write(root.join(format!("file-{i:04}")), b"abc").unwrap();
+        }
+        let ignored = root.join("ignored");
+        let included = ignored.join("allowed");
+        fs::create_dir_all(&included).unwrap();
+        fs::write(included.join("visible"), b"x").unwrap();
+        fs::write(ignored.join("hidden"), b"x").unwrap();
+        let tree =
+            walk_it_without_root_chain(&WalkData::new(root, &[ignored], &[included], true, || {
+                false
+            }))
+            .unwrap();
+        assert_eq!(tree.children.len(), 2052);
+        assert!(
+            tree.children
+                .windows(2)
+                .all(|pair| pair[0].name < pair[1].name)
+        );
+        assert_eq!(tree.children[2048].metadata.unwrap().size, 3);
+        let kept = &tree.children.last().unwrap().children;
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].children[0].name.as_ref(), "visible");
     }
 
     #[test]

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { SlabIndex } from '../../types/slab';
 import { useRemoteSort } from '../useRemoteSort';
+import { FIRST_SORT_DIRECTION } from '../useRemoteSort';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -119,11 +120,11 @@ describe('useRemoteSort', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.sortState).toEqual({ key: 'mtime', direction: 'asc' });
+      expect(result.current.sortState).toEqual({ key: 'mtime', direction: 'desc' });
     });
     expect(mockedInvoke).toHaveBeenCalledWith('get_sorted_view', {
       results,
-      sort: { key: 'mtime', direction: 'asc' },
+      sort: { key: 'mtime', direction: 'desc' },
     });
   });
 
@@ -348,5 +349,71 @@ describe('useRemoteSort', () => {
     await waitFor(() => {
       expect(result.current.displayedResults).toEqual(toSlabIndices([1, 2, 0]));
     });
+  });
+
+  it('sorts names and paths A to Z and sizes and dates largest/newest first on the first click', () => {
+    expect(FIRST_SORT_DIRECTION).toEqual({
+      filename: 'asc',
+      fullPath: 'asc',
+      size: 'desc',
+      mtime: 'desc',
+      ctime: 'desc',
+    });
+  });
+
+  it('sorts a large snapshot without uploading IDs, respecting measured size preferences', async () => {
+    const results = toSlabIndices([9, 2, 5]);
+    mockedInvoke.mockResolvedValue(new Uint32Array([5, 2, 9]).buffer);
+    const { result, rerender } = renderHook(
+      ({ revision }: { revision: string | undefined }) =>
+        useRemoteSort(results, 1, 'tr', () => null, 75, revision),
+      { initialProps: { revision: 'scan1' as string | undefined } },
+    );
+    act(() => result.current.handleSortToggle('size'));
+    await waitFor(() => expect(result.current.displayedResults).toEqual([5, 2, 9]));
+    expect(mockedInvoke).toHaveBeenCalledWith('get_sorted_view', {
+      snapshotId: 75,
+      sort: { key: 'size', direction: 'desc', folderSizes: true },
+    });
+    mockedInvoke.mockResolvedValue(new Uint32Array([2, 5, 9]).buffer);
+    rerender({ revision: undefined });
+    await waitFor(() => expect(result.current.displayedResults).toEqual([2, 5, 9]));
+    expect(mockedInvoke).toHaveBeenLastCalledWith('get_sorted_view', {
+      snapshotId: 75,
+      sort: { key: 'size', direction: 'desc' },
+    });
+  });
+
+  it('falls back to the original IDs if the snapshot expired', async () => {
+    const results = toSlabIndices([3, 2, 9]);
+    mockedInvoke.mockRejectedValueOnce('snapshot_expired').mockResolvedValueOnce([9, 2, 3]);
+    const { result } = renderHook(() => useRemoteSort(results, 1, 'tr', () => null, 42));
+    act(() => result.current.handleSortToggle('ctime'));
+    await waitFor(() => expect(result.current.displayedResults).toEqual([9, 2, 3]));
+    expect(mockedInvoke).toHaveBeenLastCalledWith('get_sorted_view', {
+      results,
+      sort: { key: 'ctime', direction: 'desc' },
+    });
+  });
+
+  it('never displays a previous query after a failed sort', async () => {
+    const first = toSlabIndices([1, 2, 3]);
+    const second = toSlabIndices([4, 5, 6]);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { result, rerender } = renderHook(
+        (items) => useRemoteSort(items, 1, 'tr', () => null),
+        { initialProps: first },
+      );
+      act(() => result.current.handleSortToggle('mtime'));
+      await waitFor(() => expect(result.current.displayedResults).toEqual([2, 1, 0]));
+      mockedInvoke.mockRejectedValueOnce('disconnected');
+      rerender(second);
+      expect(result.current.displayedResults).toBe(second);
+      await waitFor(() => expect(result.current.sortState).toBeNull());
+      expect(result.current.isSorting).toBe(false);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

@@ -24,6 +24,8 @@ type UseAppHotkeysOptions = {
   clearSelection: () => void;
   navigateSelection: (delta: 1 | -1, options?: MoveSelectionOptions) => void;
   triggerQuickLook: () => void;
+  moveToTrash: (paths: string[]) => void;
+  deleteImmediately: (paths: string[]) => void;
 };
 
 const QUICK_LOOK_KEYCODE_DOWN = 125;
@@ -46,6 +48,8 @@ export function useAppHotkeys({
   clearSelection,
   navigateSelection,
   triggerQuickLook,
+  moveToTrash,
+  deleteImmediately,
 }: UseAppHotkeysOptions): void {
   const keyboardStateRef = useRef<{ activeTab: StatusTabKey; activeRowIndex: number | null }>({
     activeTab,
@@ -86,6 +90,19 @@ export function useAppHotkeys({
     if (key === 'o' && selectedPaths.length > 0) {
       event.preventDefault();
       selectedPaths.forEach((path) => openResultPath(path));
+      return true;
+    }
+
+    // Cmd+Backspace: Move to Trash. Cmd+Option+Backspace: Delete Immediately (Finder).
+    if (key === 'backspace' && selectedPaths.length > 0) {
+      event.preventDefault();
+      if (!event.repeat) {
+        if (event.altKey) {
+          deleteImmediately(selectedPaths);
+        } else {
+          moveToTrash(selectedPaths);
+        }
+      }
       return true;
     }
 

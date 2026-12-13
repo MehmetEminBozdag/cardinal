@@ -293,6 +293,133 @@ fn unreadable_directories_are_counted() {
 }
 
 #[test]
+fn unreadable_folders_keep_their_errno_and_only_mark_themselves() {
+    let (_tmp, root) = fixture();
+    fs::create_dir_all(root.join("parent/locked/inner")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(
+        root.join("parent/locked"),
+        fs::Permissions::from_mode(0o000),
+    )
+    .unwrap();
+    let engine = scanned(&root);
+    fs::set_permissions(
+        root.join("parent/locked"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+
+    let (dirs, total) = engine.unreadable_dirs(100);
+    assert_eq!(total, 1);
+    assert_eq!(dirs.len(), 1);
+    assert_eq!(dirs[0].path, root.join("parent/locked"));
+    assert_eq!(dirs[0].errno, libc_eacces());
+
+    // The parent has an unreadable descendant but was itself read fine.
+    let top = engine.listing(&root, false).unwrap();
+    let parent = top.items.iter().find(|i| i.name == "parent").unwrap();
+    assert_eq!(parent.unreadable_count, 1);
+    assert!(!parent.unreadable);
+    let inner = engine.listing(&root.join("parent"), false).unwrap();
+    let locked = inner.items.iter().find(|i| i.name == "locked").unwrap();
+    assert!(locked.unreadable);
+
+    let sizes = engine.folder_sizes(&[root.join("parent"), root.join("missing")], u64::MAX);
+    assert!(sizes[0].unwrap().incomplete);
+    assert!(sizes[1].is_none());
+}
+
+fn libc_eacces() -> i32 {
+    13
+}
+
+#[test]
+fn column_view_nodes_group_small_items_and_respect_depth() {
+    let (_tmp, root) = fixture();
+    let engine = scanned(&root);
+    // Only items of at least 50 MB get their own box at the top level.
+    let tree = engine.tree_nodes(&root, 2, 50 * MB as u64, 1000).unwrap();
+    let names: Vec<_> = tree.children.iter().map(|c| c.name.as_str()).collect();
+    assert!(names.contains(&"b"), "{names:?}");
+    assert!(names.contains(&"setup.dmg"), "{names:?}");
+    let group = tree
+        .children
+        .iter()
+        .find(|c| c.kind == ItemKind::Small)
+        .unwrap();
+    assert!(group.grouped >= 1);
+    let total: u64 = tree.children.iter().map(|c| c.size).sum();
+    assert_eq!(total, tree.size, "boxes cover the whole folder");
+    // depth 2: b's children are present, their children are not.
+    let b = tree.children.iter().find(|c| c.name == "b").unwrap();
+    assert!(!b.children.is_empty());
+    assert!(b.children.iter().all(|c| c.children.is_empty()));
+    // A budget of one node keeps the largest entry and groups the rest.
+    let small = engine.tree_nodes(&root, 3, 0, 1).unwrap();
+    assert_eq!(
+        small
+            .children
+            .iter()
+            .filter(|c| c.kind != ItemKind::Small)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn logical_size_counts_content_that_is_not_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    // A sparse file stands in for a cloud file: 10 MB logical, almost nothing allocated.
+    fs::create_dir_all(root.join("cloud")).unwrap();
+    fs::File::create(root.join("cloud/report.bin"))
+        .unwrap()
+        .set_len(10 * MB as u64)
+        .unwrap();
+    write(&root, "local/data.bin", 2 * MB);
+    let engine = scanned(&root);
+
+    let listing = engine.listing(&root, false).unwrap();
+    let cloud = listing.items.iter().find(|i| i.name == "cloud").unwrap();
+    assert!(cloud.logical_size >= 10 * MB as u64);
+    assert!(
+        cloud.size < MB as u64,
+        "sparse file takes (almost) no disk space"
+    );
+    let local = listing.items.iter().find(|i| i.name == "local").unwrap();
+    assert!(local.logical_size >= 2 * MB as u64 && local.size >= 2 * MB as u64);
+    assert!(listing.logical_size >= 12 * MB as u64);
+    assert_eq!(listing.cloud_only_count, 0);
+
+    // The big cloud file is listed individually even though it takes no disk space.
+    let inner = engine.listing(&root.join("cloud"), false).unwrap();
+    let file = inner.items.iter().find(|i| i.name == "report.bin").unwrap();
+    assert_eq!(file.logical_size, 10 * MB as u64);
+}
+
+#[test]
+fn folder_sizes_turn_stale_on_pending_changes_and_a_scan_clears_them() {
+    let (_tmp, root) = fixture();
+    let engine = scanned(&root);
+    let paths = [root.join("a"), root.join("b")];
+    let fresh = engine.folder_sizes(&paths, u64::MAX);
+    assert!(fresh.iter().all(|size| size.is_some_and(|s| !s.stale)));
+
+    engine.set_active(false);
+    write(&root, "a/new.bin", MB);
+    engine.note_change(&root.join("a/new.bin"), false);
+    let sizes = engine.folder_sizes(&paths, u64::MAX);
+    assert!(sizes[0].unwrap().stale, "changed folder is stale");
+    assert!(!sizes[1].unwrap().stale, "untouched sibling stays fresh");
+
+    engine.set_active(true);
+    assert!(engine.start_scan(root.clone()));
+    wait_ready(&engine);
+    assert_eq!(engine.status().pending_updates, 0);
+    assert!(!engine.folder_sizes(&paths, u64::MAX)[0].unwrap().stale);
+}
+
+#[test]
 fn trash_size_reported_when_home_trash_is_in_tree() {
     let (_tmp, root) = fixture();
     write(&root, ".Trash/old.bin", 3 * MB);
@@ -300,4 +427,58 @@ fn trash_size_reported_when_home_trash_is_in_tree() {
     let engine = scanned(&root);
     let trash = engine.status().trash_size.expect("trash inside tree");
     assert!(trash >= 3 * MB as u64);
+}
+
+#[test]
+fn cloud_scan_inside_tree_is_reused_and_survives_a_plain_rescan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    write(&root, "home/docs/a", MB);
+    write(&root, "home/drive/b", MB);
+    let home = root.join("home");
+    let drive = home.join("drive");
+    let engine = scanned(&home);
+    // A plain scan does not count as a cloud measurement of the cloud folder.
+    assert!(engine.reuse(&home, 3600, false));
+    assert!(!engine.reuse(&drive, 3600, true));
+    assert!(engine.start_cloud_scan(drive.clone()));
+    wait_ready(&engine);
+    assert_eq!(engine.root_path().as_deref(), Some(home.as_path()));
+    // Switching back and forth needs no further scan.
+    assert!(engine.reuse(&drive, 3600, true));
+    assert!(engine.reuse(&home, 3600, false));
+    // Rescanning Home keeps the cloud measurement of the folder inside it.
+    assert!(engine.start_scan(home.clone()));
+    wait_ready(&engine);
+    assert!(engine.reuse(&drive, 3600, true));
+    // Nothing is reused once the measurement is older than allowed.
+    assert!(!engine.reuse(&drive, 0, true));
+}
+
+#[test]
+fn switching_to_an_unrelated_root_keeps_the_previous_tree_for_switching_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    write(&root, "one/a", MB);
+    write(&root, "two/b", 2 * MB);
+    let one = root.join("one");
+    let two = root.join("two");
+    let engine = scanned(&one);
+    let one_size = engine.status().total_size;
+    assert!(!engine.reuse(&two, 3600, false));
+    assert!(engine.start_scan(two.clone()));
+    wait_ready(&engine);
+    assert_eq!(engine.root_path().as_deref(), Some(two.as_path()));
+    // Back to the first root: shown from the kept tree, no scan.
+    assert!(engine.reuse(&one, 3600, false));
+    assert_eq!(engine.root_path().as_deref(), Some(one.as_path()));
+    assert_eq!(engine.status().phase, Phase::Ready);
+    assert_eq!(engine.status().total_size, one_size);
+    // Changes made while it was put aside are applied once it is shown again.
+    write(&root, "one/added", 3 * MB);
+    assert!(engine.reuse(&two, 3600, false));
+    engine.note_change(&one.join("added"), false);
+    assert!(engine.reuse(&one, 3600, false));
+    assert!(engine.process_pending() > 0);
+    assert!(engine.status().total_size > one_size);
 }

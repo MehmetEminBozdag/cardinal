@@ -1,14 +1,20 @@
 // Helpers for the folder size view: byte formatting and squarified treemap layout.
 
-const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
+import { getUserSettings } from './userSettings';
 
-/** Decimal units, like Finder ("12.3 GB"). */
+const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
+const BINARY_UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+
+/** Decimal units like Finder ("12.3 GB") by default; 1024-based when the user prefers. */
 export function formatBytes(bytes: number, locale?: string): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const binary = getUserSettings().sizeUnits === 'binary';
+  const base = binary ? 1024 : 1000;
+  const units = binary ? BINARY_UNITS : UNITS;
   let value = bytes;
   let unit = 0;
-  while (value >= 1000 && unit < UNITS.length - 1) {
-    value /= 1000;
+  while (value >= base && unit < units.length - 1) {
+    value /= base;
     unit += 1;
   }
   const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
@@ -16,7 +22,7 @@ export function formatBytes(bytes: number, locale?: string): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: digits,
   });
-  return `${formatted} ${UNITS[unit]}`;
+  return `${formatted} ${units[unit]}`;
 }
 
 export type Rect = { x: number; y: number; width: number; height: number };

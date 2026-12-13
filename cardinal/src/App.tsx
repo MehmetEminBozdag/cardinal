@@ -12,6 +12,8 @@ import type { SearchResultItem } from './types/search';
 import { useColumnResize } from './hooks/useColumnResize';
 import { useContextMenu } from './hooks/useContextMenu';
 import { useFileOperationLog } from './hooks/useFileOperationLog';
+import { useFileDeletion } from './hooks/useFileDeletion';
+import { useUserSettings } from './utils/userSettings';
 import { useFileSearch } from './hooks/useFileSearch';
 import { useEventColumnWidths } from './hooks/useEventColumnWidths';
 import { useRecentFSEvents } from './hooks/useRecentFSEvents';
@@ -67,6 +69,7 @@ function App() {
   const {
     results,
     resultsVersion,
+    viewResetVersion,
     scannedFiles,
     processedEvents,
     rescanErrors,
@@ -90,46 +93,14 @@ function App() {
   const { caseSensitive, directoryQuery, directoryScopeOpen } = searchParams;
   const { eventColWidths, onEventResizeStart, autoFitEventColumns } = useEventColumnWidths();
   const { t, i18n } = useTranslation();
-  // `resultsVersion` tracks raw backend search result-set changes.
-  // `displayedResultsVersion` additionally tracks UI ordering/projection changes (e.g. sort toggle).
-  const {
-    sortState,
-    displayedResults,
-    displayedResultsVersion,
-    sortThreshold,
-    setSortThreshold,
-    sortDisabledTooltip,
-    sortButtonsDisabled,
-    isSortKeyDisabled,
-    showNewest,
-    cancelSort,
-    isSorting,
-    handleSortToggle,
-  } = useRemoteSort(results, resultsVersion, i18n.language, (limit) =>
-    t('sorting.disabled', { limit }),
-  );
-
-  // Centralized selection management for the virtualized files list.
-  // Provides memoized helpers for click/keyboard selection and keeps Quick Look hooks fed.
-  const {
-    selectedIndices,
-    selectedIndicesRef,
-    activeRowIndex,
-    selectedPaths,
-    handleRowSelect,
-    selectSingleRow,
-    clearSelection,
-    moveSelection,
-  } = useSelection(displayedResults, displayedResultsVersion, virtualListRef);
-
-  const navigateFromSearchToResults = useCallback(() => {
+  const navigateFromSearchToResults = useStableEvent(() => {
     if (displayedResults.length === 0) {
       return;
     }
 
     selectSingleRow(0);
     searchInputRef.current?.blur();
-  }, [displayedResults.length, selectSingleRow]);
+  });
 
   const {
     activeTab,
@@ -155,6 +126,61 @@ function App() {
     queueDirectorySearch,
     onNavigateFromSearchToResults: navigateFromSearchToResults,
   });
+  const {
+    status: fullDiskAccessStatus,
+    isChecking: isCheckingFullDiskAccess,
+    requestPermission: requestFullDiskAccessPermission,
+  } = useFullDiskAccessPermission();
+  // Nothing may read the disk before Full Disk Access is confirmed: each protected folder
+  // touched without it raises its own consent dialog.
+  const diskAccessReady = fullDiskAccessStatus === 'granted' && !isCheckingFullDiskAccess;
+  const folderSizes = useFolderSizes(activeTab === 'sizes' && diskAccessReady);
+  const { dailySizeRefresh, sizeScanFreshMinutes, folderSizesInSearch } = useUserSettings();
+  // Rows re-read folder sizes when a size scan starts/finishes or pending changes appear.
+  const sizeStatus = folderSizes.status;
+  const folderSizeRowKey = sizeStatus
+    ? `${sizeStatus.scannedAt ?? 0}:${sizeStatus.phase}:${sizeStatus.pendingUpdates > 0 ? 1 : 0}`
+    : 'none';
+
+  // `resultsVersion` tracks raw backend search result-set changes.
+  // `displayedResultsVersion` additionally tracks UI ordering/projection changes (e.g. sort toggle).
+  const {
+    sortState,
+    displayedResults,
+    displayedResultsVersion,
+    sortThreshold,
+    setSortThreshold,
+    sortDisabledTooltip,
+    sortButtonsDisabled,
+    isSortKeyDisabled,
+    showNewest,
+    cancelSort,
+    isSorting,
+    handleSortToggle,
+  } = useRemoteSort(
+    results,
+    resultsVersion,
+    i18n.language,
+    (limit) => t('sorting.disabled', { limit }),
+    state.snapshotId,
+    folderSizesInSearch ? folderSizeRowKey : undefined,
+  );
+
+  // Centralized selection management for the virtualized files list.
+  // Provides memoized helpers for click/keyboard selection and keeps Quick Look hooks fed.
+  const {
+    selectedIndices,
+    selectedIndicesRef,
+    activeRowIndex,
+    selectedPaths,
+    handleRowSelect,
+    selectSingleRow,
+    clearSelection,
+    moveSelection,
+    beginMarqueeSelection,
+    updateMarqueeSelection,
+  } = useSelection(displayedResults, viewResetVersion, virtualListRef);
+
   const { filteredEvents } = useRecentFSEvents({
     caseSensitive,
     isActive: activeTab === 'events',
@@ -163,7 +189,8 @@ function App() {
   const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSection | null>(null);
   const workspaceToolbar = useWorkspaceToolbarVisibility();
   const { fileOperations, updateFileOperation } = useFileOperationLog();
-  const duplicateFiles = useDuplicateFiles(displayedResults, displayedResultsVersion);
+  const { moveToTrash, deleteImmediately } = useFileDeletion(updateFileOperation);
+  const duplicateFiles = useDuplicateFiles(displayedResults, viewResetVersion);
   const { savedSearches, favorites, saveSearch, removeSavedSearch, addFavorites, removeFavorite } =
     useWorkspaceCollections();
 
@@ -186,14 +213,13 @@ function App() {
     showHeaderContextMenu: showEventsHeaderContextMenu,
   } = useContextMenu(autoFitEventColumns);
 
-  const {
-    status: fullDiskAccessStatus,
-    isChecking: isCheckingFullDiskAccess,
-    requestPermission: requestFullDiskAccessPermission,
-  } = useFullDiskAccessPermission();
-  const folderSizes = useFolderSizes(activeTab === 'sizes');
-  const installedApps = useInstalledApps(activeTab === 'apps');
-
+  useEffect(() => {
+    void invoke('set_size_maintenance_enabled', { enabled: dailySizeRefresh }).catch(() => {});
+  }, [dailySizeRefresh]);
+  useEffect(() => {
+    void invoke('set_size_scan_fresh_minutes', { minutes: sizeScanFreshMinutes }).catch(() => {});
+  }, [sizeScanFreshMinutes]);
+  const installedApps = useInstalledApps(activeTab === 'apps' && diskAccessReady);
   const focusSearchInput = useCallback(() => {
     requestAnimationFrame(() => {
       const input = searchInputRef.current;
@@ -263,6 +289,8 @@ function App() {
     clearSelection,
     navigateSelection,
     triggerQuickLook,
+    moveToTrash,
+    deleteImmediately,
   });
 
   useFilesTabEffects({
@@ -272,7 +300,7 @@ function App() {
     closeQuickLook,
     updateQuickLook,
     clearSelection,
-    resultsVersion,
+    viewResetVersion,
     virtualListRef,
     eventsPanelRef,
   });
@@ -527,6 +555,7 @@ function App() {
                 filterQuery={sizeFilterQuery}
                 onItemContextMenu={showFilesContextMenu}
                 onRequestFullDiskAccess={() => void requestFullDiskAccessPermission()}
+                fullDiskAccessGranted={fullDiskAccessStatus === 'granted'}
               />
             ) : (
               // `dataResultsVersion`: backend result-set changes. This resets row metadata cache.
@@ -544,6 +573,7 @@ function App() {
                 results={displayedResults}
                 dataResultsVersion={resultsVersion}
                 displayedResultsVersion={displayedResultsVersion}
+                rowDataRefreshKey={folderSizeRowKey}
                 rowHeight={ROW_HEIGHT}
                 overscan={OVERSCAN_ROW_COUNT}
                 renderRow={renderRow}
@@ -553,6 +583,9 @@ function App() {
                 sortDisabled={sortButtonsDisabled}
                 isSortKeyDisabled={isSortKeyDisabled}
                 sortDisabledTooltip={sortDisabledTooltip}
+                onMarqueeStart={beginMarqueeSelection}
+                onMarqueeChange={updateMarqueeSelection}
+                onBackgroundMouseDown={clearSelection}
               />
             )}
           </div>
@@ -635,6 +668,15 @@ function App() {
           rescanErrorCount={rescanErrors}
           indexingPaused={indexingPaused}
           onToggleIndexing={() => void toggleIndexingPaused()}
+          folderSizeScan={
+            sizeStatus
+              ? {
+                  scannedAt: sizeStatus.scannedAt,
+                  scanning: sizeStatus.phase === 'scanning',
+                }
+              : null
+          }
+          onRefreshFolderSizes={diskAccessReady ? folderSizes.refreshFolderSizes : undefined}
         />
       </main>
       <PreferencesOverlay

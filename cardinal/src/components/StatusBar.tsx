@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useLayoutEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { AppLifecycleStatus } from '../types/ipc';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +22,23 @@ type StatusBarProps = {
   rescanErrorCount: number;
   indexingPaused: boolean;
   onToggleIndexing: () => void;
+  /** Last full folder size scan (shown next to the search summary), or null before any. */
+  folderSizeScan?: { scannedAt: number | null; scanning: boolean } | null;
+  /** Rescan folder sizes now; omitted while the disk may not be read yet. */
+  onRefreshFolderSizes?: () => void;
 };
+
+/** "3 hours ago" in the UI language, from a Unix timestamp in seconds. */
+export function formatAgo(scannedAtSec: number, nowMs: number, locale: string): string {
+  const seconds = Math.max(0, Math.round(nowMs / 1000 - scannedAtSec));
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  if (seconds < 60) return format.format(0, 'minute');
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return format.format(-minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return format.format(-hours, 'hour');
+  return format.format(-Math.floor(hours / 24), 'day');
+}
 
 const TABS: StatusTabKey[] = ['files', 'events', 'sizes', 'apps'];
 
@@ -46,8 +62,16 @@ const StatusBar = ({
   rescanErrorCount,
   indexingPaused,
   onToggleIndexing,
+  folderSizeScan = null,
+  onRefreshFolderSizes,
 }: StatusBarProps): React.JSX.Element => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Re-render once a minute so the "scanned … ago" label stays true.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const filesTabRef = useRef<HTMLButtonElement | null>(null);
   const eventsTabRef = useRef<HTMLButtonElement | null>(null);
@@ -239,6 +263,30 @@ const StatusBar = ({
       </div>
 
       <div className="status-right">
+        {folderSizeScan ? (
+          <div className="status-section status-folder-sizes">
+            <span className="status-label">{t('statusBar.folderSizes.label')}</span>
+            <span className="status-value" title={t('statusBar.folderSizes.hint')}>
+              {folderSizeScan.scanning
+                ? t('statusBar.folderSizes.scanning')
+                : folderSizeScan.scannedAt
+                  ? formatAgo(folderSizeScan.scannedAt, nowMs, i18n.language)
+                  : t('statusBar.folderSizes.never')}
+            </span>
+            {onRefreshFolderSizes ? (
+              <button
+                type="button"
+                className="status-icon-button status-folder-sizes-refresh"
+                onClick={onRefreshFolderSizes}
+                disabled={folderSizeScan.scanning}
+                title={t('statusBar.folderSizes.refresh')}
+                aria-label={t('statusBar.folderSizes.refresh')}
+              >
+                <span aria-hidden="true">↻</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <div className="status-section">
           <span className="status-label">{t('statusBar.searchLabel')}</span>
           <span className="status-value" title={t('statusBar.resultsTitle')}>

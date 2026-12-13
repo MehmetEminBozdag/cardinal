@@ -1,4 +1,4 @@
-#![feature(str_from_raw_parts)]
+#![feature(btree_set_entry, str_from_raw_parts)]
 use core::str;
 use parking_lot::Mutex;
 use regex::Regex;
@@ -38,23 +38,11 @@ impl NamePool {
         self.inner.lock().is_empty()
     }
 
-    /// This function add a name into last cache line, if the last cache line is
-    /// full, a new cache line will be added.
-    ///
-    /// # Panic
-    ///
-    /// This function will panic if a new CacheLine cannot hold the given name.
-    ///
-    /// Returns (line_num, str_offset)
-    ///
-    /// One important feature of NamePool is that the returned offset is stable
-    /// and won't be overwritten.
+    /// Intern once. The set never removes entries, and moving a Box does not
+    /// move its backing string, so the reference stays valid for the pool's lifetime.
     pub fn push<'c>(&'c self, name: &str) -> &'c str {
         let mut inner = self.inner.lock();
-        if !inner.contains(name) {
-            inner.insert(name.into());
-        }
-        let existing = inner.get(name).unwrap();
+        let existing = inner.get_or_insert_with(name, |s| s.into());
         unsafe { str::from_raw_parts(existing.as_ptr(), existing.len()) }
     }
 

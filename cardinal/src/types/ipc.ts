@@ -32,6 +32,7 @@ export enum SearchStatusCode {
 
 export type SearchResponsePayload = {
   results: number[];
+  snapshotId?: number;
   highlights?: string[];
   statusCode: SearchStatusCode;
 };

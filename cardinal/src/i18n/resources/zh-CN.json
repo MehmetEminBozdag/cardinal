@@ -82,7 +82,22 @@
     "moveToTrash_other": "将 {{count}} 项移动到回收站...",
     "confirmTrash_one": "将选中的项目移至回收站 ?",
     "confirmTrash_other": "将选中的 {{count}} 项移至回收站 ?",
-    "trashFailed": "无法将项目移至回收站 。"
+    "trashFailed": "无法将项目移至回收站 。",
+    "confirmDelete_one": "要立即删除所选项目吗？此操作无法撤销。",
+    "confirmDelete_other": "要立即删除所选的 {{count}} 个项目吗？此操作无法撤销。",
+    "deleteFailed": "无法删除该项目。",
+    "openWith": "打开方式",
+    "openWithDefault": "{{name}}（默认）",
+    "removeDownload": "移除下载（保留在云端）",
+    "removeDownloadFailed_one": "无法移除本地副本。",
+    "removeDownloadFailed_other": "无法移除 {{count}} 个项目的本地副本。",
+    "trashCloud_one": "从所有位置删除（移到云端废纸篓）…",
+    "trashCloud_other": "从所有位置删除 {{count}} 个项目（移到云端废纸篓）…",
+    "confirmTrashCloud_one": "要从此 Mac 和云端删除所选云端项目吗？服务会将其保留在自己的废纸篓中（Google Drive：30 天），可从中恢复。",
+    "confirmTrashCloud_other": "要从此 Mac 和云端删除所选的 {{count}} 个云端项目吗？服务会将其保留在自己的废纸篓中（Google Drive：30 天），可从中恢复。",
+    "confirmDeleteCloud_one": "要立即删除所选云端项目吗？它也会从云端删除；废纸篓中是否保留副本取决于服务。",
+    "confirmDeleteCloud_other": "要立即删除所选的 {{count}} 个云端项目吗？它们也会从云端删除；废纸篓中是否保留副本取决于服务。",
+    "rescanFolder": "重新扫描（包括子文件夹）"
   },
   "statusBar": {
     "tabs": {
@@ -109,10 +124,18 @@
     },
     "searchLabel": "搜索：",
     "resultsUnavailable": "—",
+    "resultsCount_one": "{{formatted}} 个结果",
     "resultsCount_other": "{{formatted}} 个结果",
     "duration": "{{value}} 毫秒",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "结果 • 耗时"
+    "resultsTitle": "结果 • 耗时",
+    "folderSizes": {
+      "label": "文件夹大小：",
+      "hint": "距上次完整扫描的时间。Cardinal 会在 Mac 空闲时每天重新扫描一次。",
+      "scanning": "正在扫描…",
+      "never": "尚未扫描",
+      "refresh": "立即重新扫描"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -181,7 +204,46 @@
     },
     "save": "保存",
     "reset": "恢复默认设置",
-    "close": "关闭"
+    "close": "关闭",
+    "behavior": {
+      "title": "行为",
+      "liveSearchRefresh": {
+        "label": "实时刷新搜索结果",
+        "hint": "添加、重命名或移除文件时，自动重新执行当前搜索。"
+      },
+      "folderSizesInSearch": {
+        "label": "在搜索结果中显示文件夹大小",
+        "hint": "在“大小”列中显示测得的文件夹大小。⏳ 表示文件夹在测量后有变动。"
+      },
+      "fadeCloudItems": {
+        "label": "淡化显示云端项目",
+        "hint": "淡化显示尚未完整下载到此 Mac 的云端文件和文件夹。"
+      },
+      "dailySizeRefresh": {
+        "label": "每天更新文件夹大小",
+        "hint": "每天在 Mac 闲置且负载较低时重新扫描一次文件夹大小。"
+      },
+      "sizeScanFresh": {
+        "label": "复用最近的大小扫描结果",
+        "hint": "打开指定时间内已扫描过的文件夹时，不再重复扫描。",
+        "options": {
+          "0": "始终扫描",
+          "15": "15 分钟",
+          "60": "1 小时",
+          "360": "6 小时",
+          "1440": "1 天"
+        }
+      },
+      "sizeUnits": {
+        "label": "大小单位",
+        "hint": "十进制与“访达”一致，二进制以 1024 字节为基准。",
+        "decimal": "十进制（1 KB = 1000 B）",
+        "binary": "二进制（1 KiB = 1024 B）"
+      },
+      "defaultSizeView": {
+        "label": "“大小”标签页的默认视图"
+      }
+    }
   },
   "language": {
     "label": "语言",
@@ -304,6 +366,12 @@
         "completed": "移动了{{count}}件物品",
         "failed": "移动 {{count}} 项失败"
       },
+      "delete": "立即删除",
+      "deleteStates": {
+        "running": "正在删除 {{count}} 个项目",
+        "completed": "已删除 {{count}} 个项目",
+        "failed": "无法删除 {{count}} 个项目"
+      },
       "running": "运行",
       "paused": "暂停",
       "pauseIndexing": "暂停索引",
@@ -326,7 +394,8 @@
         "sources": {
           "contextMenu": "移到废纸篓",
           "appUninstall": "卸载应用",
-          "orphans": "孤立残留"
+          "orphans": "孤立残留",
+          "permanentDelete": "立即删除"
         }
       }
     }
@@ -336,21 +405,28 @@
     "smallFiles_other": "{{formatted}} 个小文件 (< 1 MB)",
     "unreadable_one": "{{formatted}} 个文件夹无法读取 — 请授予完全磁盘访问权限",
     "unreadable_other": "{{formatted}} 个文件夹无法读取 — 请授予完全磁盘访问权限",
-    "unreadableItem_one": "{{count}} 个子文件夹无法读取",
-    "unreadableItem_other": "{{count}} 个子文件夹无法读取",
+    "unreadableProtected_one": "无法读取 {{formatted}} 个受保护文件夹",
+    "unreadableProtected_other": "无法读取 {{formatted}} 个受保护文件夹",
     "breadcrumbs": "文件夹路径",
     "roots": {
       "label": "扫描位置",
       "home": "个人文件夹",
       "disk": "整个磁盘",
       "pathPlaceholder": "要扫描的文件夹路径…",
-      "scan": "扫描"
+      "scan": "扫描",
+      "cloudHint": "扫描云端文件夹时也会列出尚未下载的文件夹（仅名称和大小，不下载内容），以便得知云端大小。",
+      "stop": "停止",
+      "stopHint": "停止此次扫描；已测量的结果会保留",
+      "remove": "从列表移除 {{path}}",
+      "add": "+ 添加",
+      "addHint": "将输入的路径（或当前文件夹）固定在“个人”和“整个磁盘”旁"
     },
     "modes": {
       "label": "视图",
       "list": "列表",
       "treemap": "矩形树图",
-      "suggestions": "建议"
+      "suggestions": "建议",
+      "columns": "分栏"
     },
     "actions": {
       "up": "上级文件夹",
@@ -369,10 +445,11 @@
       "idle": "选择一个位置来测量文件夹大小。",
       "scanning": "正在扫描 {{path}} — {{files}} 个文件，{{size}}",
       "ready": "{{files}} 个文件 · {{size}}",
-      "fromSnapshot": "来自上次会话，正在刷新",
+      "scannedAgo": "{{ago}}扫描",
       "scanTime": "扫描用时 {{seconds}} 秒",
       "live": "实时",
-      "updating": "更新中…"
+      "updating": "更新中…",
+      "partial": "提前停止 — 部分文件夹显示旧的大小"
     },
     "suggestions": {
       "empty": "未发现超过 50 MB 的已知缓存或临时文件夹。请扫描个人文件夹。",
@@ -496,6 +573,47 @@
       "trash": "废纸篓：{{size}}",
       "hint": "当前可用：{{now}}。Finder 显示的数值还包括可清除空间。",
       "trashHint": "移到废纸篓的项目要在清倒废纸篓后才会释放空间。"
+    },
+    "unreadableSelf": "无法读取此文件夹",
+    "unreadableDialog": {
+      "title": "无法读取的文件夹",
+      "close": "关闭",
+      "intro": "大小扫描会跳过这些文件夹，其内容不计入。点按路径可在访达中显示。",
+      "loading": "正在载入…",
+      "truncated": "显示 {{total}} 个中的 {{shown}} 个文件夹。",
+      "reveal": "在访达中显示",
+      "reasons": {
+        "permission": {
+          "title": "仅限所有者",
+          "why": "只有所有者（通常是系统管理账户 root）可以打开这些文件夹。完全磁盘访问权限不会改变所有者，任何应用权限都无法打开它们。"
+        },
+        "protected": {
+          "title": "受 macOS 保护",
+          "why": "系统完整性保护或 macOS 隐私规则即使在拥有完全磁盘访问权限时也会锁定这些文件夹。"
+        },
+        "missing": {
+          "title": "已不存在",
+          "why": "这些文件夹在扫描后被删除或重命名。"
+        },
+        "other": {
+          "title": "其他错误",
+          "why": "读取因其他原因失败（例如磁盘已断开）。"
+        }
+      }
+    },
+    "measure": {
+      "label": "排序依据",
+      "disk": "磁盘上",
+      "cloud": "云端",
+      "cloudOnly_one": "{{formatted}} 个云端文件夹未下载",
+      "cloudOnly_other": "{{formatted}} 个云端文件夹未下载",
+      "cloudOnlyHint": "其内容未计入。用上方按钮扫描云端文件夹即可计入。"
+    },
+    "columns": {
+      "label": "按大小逐栏显示文件夹",
+      "hint": "滚动：缩放 · Shift+滚动：横向移动 · 中键：拖动 · 双击：打开",
+      "items_one": "{{count}} 个项目",
+      "items_other": "{{count}} 个项目"
     }
   },
   "apps": {
@@ -575,6 +693,18 @@
   "dialog": {
     "cancel": "取消",
     "moveToTrash": "移到废纸篓",
+    "deleteImmediately": "立即删除",
     "ok": "好"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "上次大小扫描得到的文件夹大小",
+      "stale": "文件夹在上次扫描后有变化，大小可能已过时",
+      "incomplete": "部分子文件夹无法读取，实际大小可能更大"
+    },
+    "cloud": {
+      "online": "仅在云端：几乎不占用此 Mac 的空间",
+      "partial": "云端项目：在此 Mac 上占用的空间取决于已下载的部分"
+    }
   }
 }

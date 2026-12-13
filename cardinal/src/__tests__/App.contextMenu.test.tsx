@@ -215,6 +215,10 @@ vi.mock('../hooks/useSearchHistory', () => ({
   }),
 }));
 
+vi.mock('../hooks/useFolderSizes', () => ({
+  useFolderSizes: () => ({ status: null, home: null }),
+}));
+
 vi.mock('../hooks/useFullDiskAccessPermission', () => ({
   useFullDiskAccessPermission: () => ({
     status: 'granted',
@@ -281,15 +285,19 @@ describe('App context menu regression', () => {
     testState.selectedIndices = [0];
     testState.selectedPaths = ['/stale-a', '/stale-b'];
 
-    mocks.useContextMenuMock
-      .mockReturnValueOnce({
-        showContextMenu: mocks.showFilesContextMenu,
-        showHeaderContextMenu: vi.fn(),
-      })
-      .mockReturnValueOnce({
-        showContextMenu: mocks.showEventsContextMenu,
-        showHeaderContextMenu: vi.fn(),
-      });
+    // App calls useContextMenu twice per render (files first with extra handlers, then events).
+    // Re-renders must keep getting a value, so dispatch by arity instead of call order.
+    const filesMenu = {
+      showContextMenu: mocks.showFilesContextMenu,
+      showHeaderContextMenu: vi.fn(),
+    };
+    const eventsMenu = {
+      showContextMenu: mocks.showEventsContextMenu,
+      showHeaderContextMenu: vi.fn(),
+    };
+    mocks.useContextMenuMock.mockImplementation((...args: unknown[]) =>
+      args.length > 1 ? filesMenu : eventsMenu,
+    );
   });
 
   it('uses clicked row path for context menu when row is not already selected', () => {

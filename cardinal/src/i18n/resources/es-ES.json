@@ -78,11 +78,33 @@
     "copyPath": "Copiar ruta",
     "copyPaths": "Copiar rutas",
     "resetColumnWidths": "Restablecer ancho de columnas",
-    "moveToTrash_one": "Muévete a Trash...",
-    "moveToTrash_other": "Mover {{count}} Artículos a Trash...",
-    "confirmTrash_one": "Mueva el artículo seleccionado a Trash?",
-    "confirmTrash_other": "Mover {{count}} artículos seleccionados a Trash?",
-    "trashFailed": "El artículo no puede ser trasladado a Trash."
+    "moveToTrash_one": "Mover a la Papelera…",
+    "moveToTrash_many": "Mover {{count}} elementos a la Papelera…",
+    "moveToTrash_other": "Mover {{count}} elementos a la Papelera…",
+    "confirmTrash_one": "¿Mover el elemento seleccionado a la Papelera?",
+    "confirmTrash_many": "¿Mover {{count}} elementos seleccionados a la Papelera?",
+    "confirmTrash_other": "¿Mover {{count}} elementos seleccionados a la Papelera?",
+    "trashFailed": "No se ha podido mover el elemento a la Papelera.",
+    "confirmDelete_one": "¿Eliminar inmediatamente el elemento seleccionado? Esta acción no se puede deshacer.",
+    "confirmDelete_many": "¿Eliminar inmediatamente {{count}} elementos seleccionados? Esta acción no se puede deshacer.",
+    "confirmDelete_other": "¿Eliminar inmediatamente {{count}} elementos seleccionados? Esta acción no se puede deshacer.",
+    "deleteFailed": "No se pudo eliminar el elemento.",
+    "openWith": "Abrir con",
+    "openWithDefault": "{{name}} (predeterminada)",
+    "removeDownload": "Eliminar descarga (mantener en la nube)",
+    "removeDownloadFailed_one": "No se pudo eliminar la copia local.",
+    "removeDownloadFailed_many": "No se pudieron eliminar las copias locales de {{count}} elementos.",
+    "removeDownloadFailed_other": "No se pudieron eliminar las copias locales de {{count}} elementos.",
+    "trashCloud_one": "Eliminar en todas partes (a la papelera de la nube)…",
+    "trashCloud_many": "Eliminar {{count}} elementos en todas partes (a la papelera de la nube)…",
+    "trashCloud_other": "Eliminar {{count}} elementos en todas partes (a la papelera de la nube)…",
+    "confirmTrashCloud_one": "¿Eliminar el elemento de la nube de este Mac y de la nube? El servicio lo guarda en su papelera (Google Drive: 30 días), desde donde se puede restaurar.",
+    "confirmTrashCloud_many": "¿Eliminar {{count}} elementos de la nube de este Mac y de la nube? El servicio los guarda en su papelera (Google Drive: 30 días), desde donde se pueden restaurar.",
+    "confirmTrashCloud_other": "¿Eliminar {{count}} elementos de la nube de este Mac y de la nube? El servicio los guarda en su papelera (Google Drive: 30 días), desde donde se pueden restaurar.",
+    "confirmDeleteCloud_one": "¿Eliminar inmediatamente el elemento de la nube? También se elimina de la nube; que el servicio guarde una copia en su papelera depende del servicio.",
+    "confirmDeleteCloud_many": "¿Eliminar inmediatamente {{count}} elementos de la nube? También se eliminan de la nube; que el servicio guarde una copia en su papelera depende del servicio.",
+    "confirmDeleteCloud_other": "¿Eliminar inmediatamente {{count}} elementos de la nube? También se eliminan de la nube; que el servicio guarde una copia en su papelera depende del servicio.",
+    "rescanFolder": "Volver a analizar (con subcarpetas)"
   },
   "statusBar": {
     "tabs": {
@@ -110,10 +132,18 @@
     "searchLabel": "Búsqueda:",
     "resultsUnavailable": "—",
     "resultsCount_one": "{{formatted}} resultado",
+    "resultsCount_many": "{{formatted}} resultados",
     "resultsCount_other": "{{formatted}} resultados",
     "duration": "{{value}} ms",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "Resultados • Duración"
+    "resultsTitle": "Resultados • Duración",
+    "folderSizes": {
+      "label": "Tamaños de carpetas:",
+      "hint": "Tiempo desde el último análisis completo. Cardinal vuelve a analizar una vez al día con el Mac inactivo.",
+      "scanning": "analizando…",
+      "never": "aún sin analizar",
+      "refresh": "Volver a analizar ahora"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +212,46 @@
     },
     "save": "Guardar",
     "reset": "Restablecer valores predeterminados",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "behavior": {
+      "title": "Comportamiento",
+      "liveSearchRefresh": {
+        "label": "Actualizar los resultados en tiempo real",
+        "hint": "Se repite la búsqueda actual cuando se añaden, renombran o eliminan archivos."
+      },
+      "folderSizesInSearch": {
+        "label": "Tamaño de las carpetas en la búsqueda",
+        "hint": "Muestra el tamaño medido de las carpetas en la columna «Tamaño» (⏳ = la carpeta ha cambiado desde la medición)."
+      },
+      "fadeCloudItems": {
+        "label": "Atenuar los elementos de la nube",
+        "hint": "Atenúa los archivos y las carpetas de la nube que no se han descargado por completo en este Mac."
+      },
+      "dailySizeRefresh": {
+        "label": "Actualizar a diario el tamaño de las carpetas",
+        "hint": "Vuelve a calcular el tamaño de las carpetas una vez al día cuando el Mac está inactivo y tiene poca carga de trabajo."
+      },
+      "sizeScanFresh": {
+        "label": "Reutilizar análisis de tamaño recientes",
+        "hint": "Si una carpeta se ha analizado dentro de este intervalo, no se vuelve a analizar al abrirla.",
+        "options": {
+          "0": "Analizar siempre",
+          "15": "15 minutos",
+          "60": "1 hora",
+          "360": "6 horas",
+          "1440": "1 día"
+        }
+      },
+      "sizeUnits": {
+        "label": "Unidades de tamaño",
+        "hint": "El Finder usa unidades decimales. Las binarias se basan en múltiplos de 1024 bytes.",
+        "decimal": "Decimal (1 KB = 1000 B)",
+        "binary": "Binario (1 KiB = 1024 B)"
+      },
+      "defaultSizeView": {
+        "label": "Vista inicial de la pestaña «Tamaños»"
+      }
+    }
   },
   "language": {
     "label": "Idioma",
@@ -305,6 +374,12 @@
         "completed": "Movedo {{count}} artículos",
         "failed": "Failed to move {{count}} items"
       },
+      "delete": "Eliminar inmediatamente",
+      "deleteStates": {
+        "running": "Eliminando {{count}} elementos",
+        "completed": "{{count}} elementos eliminados",
+        "failed": "No se pudieron eliminar {{count}} elementos"
+      },
       "running": "Corriendo",
       "paused": "En pausa",
       "pauseIndexing": "Pausar indexación",
@@ -318,40 +393,54 @@
         "empty": "Aún no hay operaciones de Papelera registradas.",
         "reveal": "Mostrar archivo de registro en Finder",
         "items_one": "{{count}} elemento",
+        "items_many": "{{count}} elementos",
         "items_other": "{{count}} elementos",
         "failed_one": "{{count}} fallido",
+        "failed_many": "{{count}} fallidos",
         "failed_other": "{{count}} fallidos",
         "toTrash": "en la Papelera como «{{name}}»",
         "receipts_one": "{{count}} recibo de instalación olvidado",
+        "receipts_many": "{{count}} recibos de instalación olvidados",
         "receipts_other": "{{count}} recibos de instalación olvidados",
         "sources": {
           "contextMenu": "Mover a la Papelera",
           "appUninstall": "Desinstalación de app",
-          "orphans": "Restos huérfanos"
+          "orphans": "Restos huérfanos",
+          "permanentDelete": "Eliminar inmediatamente"
         }
       }
     }
   },
   "sizes": {
     "smallFiles_one": "{{formatted}} archivo pequeño (< 1 MB)",
+    "smallFiles_many": "{{formatted}} archivos pequeños (< 1 MB)",
     "smallFiles_other": "{{formatted}} archivos pequeños (< 1 MB)",
     "unreadable_one": "{{formatted}} carpeta no se pudo leer: concede Acceso total al disco",
+    "unreadable_many": "{{formatted}} carpetas no se pudieron leer: concede Acceso total al disco",
     "unreadable_other": "{{formatted}} carpetas no se pudieron leer: concede Acceso total al disco",
-    "unreadableItem_one": "{{count}} subcarpeta no se pudo leer",
-    "unreadableItem_other": "{{count}} subcarpetas no se pudieron leer",
+    "unreadableProtected_one": "No se pudo leer {{formatted}} carpeta protegida",
+    "unreadableProtected_many": "No se pudieron leer {{formatted}} carpetas protegidas",
+    "unreadableProtected_other": "No se pudieron leer {{formatted}} carpetas protegidas",
     "breadcrumbs": "Ruta de la carpeta",
     "roots": {
       "label": "Ubicación a analizar",
       "home": "Carpeta de inicio",
       "disk": "Disco completo",
       "pathPlaceholder": "Ruta de la carpeta a analizar…",
-      "scan": "Analizar"
+      "scan": "Analizar",
+      "cloudHint": "Al analizar una carpeta en la nube también se listan carpetas no descargadas (nombres y tamaños, no contenidos) para conocer su tamaño en la nube.",
+      "stop": "Detener",
+      "stopHint": "Detener este análisis; se conserva lo medido",
+      "remove": "Quitar {{path}} de la lista",
+      "add": "+ Añadir",
+      "addHint": "Fijar la ruta escrita (o la carpeta mostrada) junto a Inicio y Todo el disco"
     },
     "modes": {
       "label": "Vista",
       "list": "Lista",
       "treemap": "Mapa de árbol",
-      "suggestions": "Sugerencias"
+      "suggestions": "Sugerencias",
+      "columns": "Columnas"
     },
     "actions": {
       "up": "Carpeta superior",
@@ -370,10 +459,11 @@
       "idle": "Elige una ubicación para medir el tamaño de las carpetas.",
       "scanning": "Analizando {{path}}: {{files}} archivos, {{size}}",
       "ready": "{{files}} archivos · {{size}}",
-      "fromSnapshot": "de la sesión anterior, actualizando",
+      "scannedAgo": "analizado {{ago}}",
       "scanTime": "analizado en {{seconds}} s",
       "live": "en vivo",
-      "updating": "actualizando…"
+      "updating": "actualizando…",
+      "partial": "detenido antes de tiempo: algunas carpetas muestran tamaños anteriores"
     },
     "suggestions": {
       "empty": "No se encontraron cachés ni carpetas temporales conocidas de más de 50 MB. Analiza tu carpeta de inicio.",
@@ -497,11 +587,55 @@
       "trash": "Papelera: {{size}}",
       "hint": "Libre ahora: {{now}}. La cifra de Finder también cuenta el espacio purgable.",
       "trashHint": "Lo que mueves a la Papelera libera espacio solo al vaciarla."
+    },
+    "unreadableSelf": "No se pudo leer esta carpeta",
+    "unreadableDialog": {
+      "title": "Carpetas que no se pudieron leer",
+      "close": "Cerrar",
+      "intro": "El análisis de tamaño omite estas carpetas, así que su contenido no se cuenta. Haz clic en una ruta para mostrarla en Finder.",
+      "loading": "Cargando…",
+      "truncated": "Se muestran {{shown}} de {{total}} carpetas.",
+      "reveal": "Mostrar en Finder",
+      "reasons": {
+        "permission": {
+          "title": "Solo el propietario",
+          "why": "Solo el propietario (normalmente root, la cuenta de administración del sistema) puede abrir estas carpetas. El acceso total al disco no cambia el propietario; ningún permiso de app las abre."
+        },
+        "protected": {
+          "title": "Protegidas por macOS",
+          "why": "La Protección de Integridad del Sistema o las reglas de privacidad de macOS bloquean estas carpetas incluso con acceso total al disco."
+        },
+        "missing": {
+          "title": "Ya no existen",
+          "why": "Estas carpetas se eliminaron o renombraron tras el análisis."
+        },
+        "other": {
+          "title": "Otros errores",
+          "why": "La lectura falló por otro motivo (por ejemplo, un disco desconectado)."
+        }
+      }
+    },
+    "measure": {
+      "label": "Ordenar por",
+      "disk": "En disco",
+      "cloud": "En la nube",
+      "cloudOnly_one": "{{formatted}} carpeta en la nube sin descargar",
+      "cloudOnly_many": "{{formatted}} carpetas en la nube sin descargar",
+      "cloudOnly_other": "{{formatted}} carpetas en la nube sin descargar",
+      "cloudOnlyHint": "Su contenido no se cuenta. Analiza la carpeta en la nube con los botones de arriba para incluirlo."
+    },
+    "columns": {
+      "label": "Carpetas por tamaño, columna a columna",
+      "hint": "Desplazar: zoom · Mayús+desplazar: lateral · botón central: arrastrar · doble clic: abrir",
+      "items_one": "{{count}} elemento",
+      "items_many": "{{count}} elementos",
+      "items_other": "{{count}} elementos"
     }
   },
   "apps": {
     "listLabel": "Apps instaladas",
     "count_one": "{{formatted}} app",
+    "count_many": "{{formatted}} apps",
     "count_other": "{{formatted}} apps",
     "loading": "Listando apps…",
     "running": "abierta",
@@ -534,17 +668,22 @@
     "reveal": "Mostrar en Finder",
     "receiptsTitle": "Recibos de instalación (se olvidan al eliminar)",
     "selected_one": "{{count}} elemento ({{leftovers}} restos) · {{size}}",
+    "selected_many": "{{count}} elementos ({{leftovers}} restos) · {{size}}",
     "selected_other": "{{count}} elementos ({{leftovers}} restos) · {{size}}",
     "adminCount_one": "{{count}} requiere permisos de administrador",
+    "adminCount_many": "{{count}} requieren permisos de administrador",
     "adminCount_other": "{{count}} requieren permisos de administrador",
     "removing": "Moviendo a la Papelera…",
     "remove": "Mover a la Papelera ({{size}})",
     "confirm": {
       "title_one": "¿Eliminar {{name}}? Se moverá {{count}} elemento ({{size}}) a la Papelera.",
+      "title_many": "¿Eliminar {{name}}? Se moverán {{count}} elementos ({{size}}) a la Papelera.",
       "title_other": "¿Eliminar {{name}}? Se moverán {{count}} elementos ({{size}}) a la Papelera.",
       "more_one": "…y {{count}} más",
+      "more_many": "…y {{count}} más",
       "more_other": "…y {{count}} más",
       "admin_one": "{{count}} elemento requiere permisos de administrador; macOS pedirá tu contraseña.",
+      "admin_many": "{{count}} elementos requieren permisos de administrador; macOS pedirá tu contraseña.",
       "admin_other": "{{count}} elementos requieren permisos de administrador; macOS pedirá tu contraseña.",
       "trashNote": "No se borra nada definitivamente; vacía la Papelera para liberar espacio."
     },
@@ -553,8 +692,10 @@
     },
     "report": {
       "moved_one": "{{count}} elemento movido a la Papelera.",
+      "moved_many": "{{count}} elementos movidos a la Papelera.",
       "moved_other": "{{count}} elementos movidos a la Papelera.",
       "receipts_one": "{{count}} recibo de instalación olvidado.",
+      "receipts_many": "{{count}} recibos de instalación olvidados.",
       "receipts_other": "{{count}} recibos de instalación olvidados.",
       "adminCancelled": "Se canceló el acceso de administrador; los elementos que lo requerían no se movieron.",
       "emptyTrash": "Vacía la Papelera para liberar espacio."
@@ -562,20 +703,35 @@
     "orphans": {
       "title": "Restos huérfanos",
       "subtitle_one": "{{count}} app desinstalada",
+      "subtitle_many": "{{count}} apps desinstaladas",
       "subtitle_other": "{{count}} apps desinstaladas",
       "scanning": "Buscando restos de apps eliminadas…",
       "empty": "No se encontraron restos de apps desinstaladas.",
       "note": "Parecen pertenecer a apps que ya no están instaladas. Nada está preseleccionado: revisa cada elemento (↗ lo muestra en Finder) y selecciona solo lo que reconozcas.",
       "selectGroup": "Seleccionar grupo",
       "selected_one": "{{count}} elemento · {{size}}",
+      "selected_many": "{{count}} elementos · {{size}}",
       "selected_other": "{{count}} elementos · {{size}}",
       "confirmTitle_one": "¿Mover {{count}} resto ({{size}}) de apps desinstaladas a la Papelera?",
+      "confirmTitle_many": "¿Mover {{count}} restos ({{size}}) de apps desinstaladas a la Papelera?",
       "confirmTitle_other": "¿Mover {{count}} restos ({{size}}) de apps desinstaladas a la Papelera?"
     }
   },
   "dialog": {
     "cancel": "Cancelar",
     "moveToTrash": "Mover a la Papelera",
+    "deleteImmediately": "Eliminar inmediatamente",
     "ok": "Aceptar"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "Tamaño de la carpeta según el último análisis",
+      "stale": "La carpeta cambió desde el último análisis; el tamaño puede estar desactualizado",
+      "incomplete": "No se pudieron leer algunas carpetas internas; el tamaño real puede ser mayor"
+    },
+    "cloud": {
+      "online": "Solo en la nube: casi no ocupa espacio en este Mac",
+      "partial": "Elemento en la nube: el espacio que ocupa depende de lo descargado"
+    }
   }
 }

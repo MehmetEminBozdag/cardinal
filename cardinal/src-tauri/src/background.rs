@@ -1,6 +1,7 @@
 use crate::{
     commands::{
-        LatestRequestSlot, MetadataSortRequest, NodeInfoRequest, SearchJob, WatchConfigUpdate,
+        IconViewport, LatestRequestSlot, MetadataSortRequest, NodeInfoRequest, SearchJob,
+        WatchConfigUpdate,
     },
     lifecycle::{APP_QUIT, AppLifecycleState, load_app_state, update_app_state},
     search_activity,
@@ -12,7 +13,6 @@ use cardinal_sdk::{EventFlag, EventWatcher, FsEvent};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
-use rayon::spawn;
 use search_cache::{
     HandleFSEError, SearchCache, SearchOptions, SearchResultNode, SlabIndex, WalkData,
 };
@@ -22,7 +22,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -51,7 +51,7 @@ pub struct BackgroundLoopChannels {
     pub node_info_rx: Receiver<NodeInfoRequest>,
     pub metadata_sort_rx: Receiver<()>,
     pub metadata_sort_pending: Arc<LatestRequestSlot<MetadataSortRequest>>,
-    pub icon_viewport_rx: Receiver<(u64, Vec<SlabIndex>)>,
+    pub icon_viewport_rx: Receiver<IconViewport>,
     pub rescan_rx: Receiver<CancellationToken>,
     pub watch_config_rx: Receiver<WatchConfigUpdate>,
     pub indexing_control_rx: Receiver<bool>,
@@ -134,20 +134,29 @@ fn spawn_metadata_sort(
         active_generation,
         response_tx,
     } = request;
+    if active_generation.load(Ordering::Relaxed) != generation {
+        let _ = response_tx.send(Vec::new());
+        let _ = completed_tx.send(());
+        return;
+    }
     let metadata = cache.metadata_for_nodes(&results);
-    rayon::spawn(move || {
-        let mut entries: Vec<_> = results.into_iter().zip(metadata).collect();
-        let completed = crate::sort::sort_metadata_indices_cancellable(&mut entries, &sort, || {
+    let folder_sizes = if sort.folder_sizes && matches!(sort.key, crate::sort::SortKeyPayload::Size)
+    {
+        crate::folder_sizes::measured_sort_sizes(cache, &results, &metadata, || {
             active_generation.load(Ordering::Relaxed) != generation
-        });
-        let ordered = if completed {
-            entries
-                .into_iter()
-                .map(|(slab_index, _)| slab_index)
-                .collect()
-        } else {
-            Vec::new()
-        };
+        })
+    } else {
+        Default::default()
+    };
+    rayon::spawn(move || {
+        let ordered = crate::sort::sort_metadata_indices_cancellable(
+            &results,
+            &metadata,
+            &sort,
+            &folder_sizes,
+            || active_generation.load(Ordering::Relaxed) != generation,
+        )
+        .unwrap_or_default();
         let _ = response_tx.send(ordered);
         let _ = completed_tx.send(());
     });
@@ -380,49 +389,85 @@ fn handle_event_watcher_events(
 
 fn handle_icon_viewport_update(
     cache: &mut SearchCache,
-    update: (u64, Vec<SlabIndex>),
+    update: IconViewport,
     icon_update_tx: &Sender<IconPayload>,
 ) {
-    let (_request_id, viewport) = update;
-
-    let nodes = cache.expand_file_nodes(&viewport);
-    let icon_jobs: Vec<_> = viewport
-        .into_iter()
-        .zip(nodes)
-        .map(|(slab_index, SearchResultNode { path, .. })| (slab_index, path))
-        .collect();
-
-    if icon_jobs.is_empty() {
+    let IconViewport { viewport, cached } = update;
+    // Use a native sequence across remounts. A cleared viewport cancels jobs too.
+    let generation = LATEST_ICON_REQUEST.fetch_add(1, Ordering::Relaxed) + 1;
+    if viewport.is_empty() {
         return;
     }
-
-    icon_jobs
-        .into_iter()
-        .map(|(slab_index, path)| (slab_index, path.to_string_lossy().into_owned()))
-        .filter(|(_, path)| {
-            // OneDrive
-            // iCloud Drive
-            // Google Drive
-            // Dropbox
-            !path.contains("OneDrive")
-                && !path.contains("com~apple~CloudDocs")
-                && !path.contains("Google Drive")
-                && !path.contains("Dropbox")
-        })
-        .for_each(|(slab_index, path)| {
-            let icon_update_tx = icon_update_tx.clone();
-            spawn(move || {
-                if let Some(icon) = fs_icon::icon_of_path_ql(&path).map(|data| {
-                    format!(
-                        "data:image/png;base64,{}",
-                        general_purpose::STANDARD.encode(&data)
-                    )
-                }) {
-                    let _ = icon_update_tx.send(IconPayload { slab_index, icon });
+    let nodes = cache.expand_file_nodes(&viewport);
+    for (slab_index, SearchResultNode { path, .. }) in viewport.into_iter().zip(nodes) {
+        let needs_type_icon = !cached.contains(&slab_index);
+        let tx = icon_update_tx.clone();
+        TYPE_ICON_POOL.spawn(move || {
+            let current = move || LATEST_ICON_REQUEST.load(Ordering::Relaxed) == generation;
+            if !current() || path.as_os_str().is_empty() {
+                return;
+            }
+            let path = path.to_string_lossy().into_owned();
+            let emit = move |data: Vec<u8>| {
+                let icon = format!(
+                    "data:image/png;base64,{}",
+                    general_purpose::STANDARD.encode(data)
+                );
+                let _ = tx.send(IconPayload { slab_index, icon });
+            };
+            // A slow type icon should never hold the visible names, sizes and dates.
+            if needs_type_icon && let Some(data) = fs_icon::icon_of_path_ns(&path) {
+                if !current() {
+                    return;
+                }
+                emit(data);
+            }
+            ICON_POOL.spawn(move || {
+                if current()
+                    && thumbnail_allowed(&crate::cloud_files::CloudRoots::current(), &path)
+                    && let Some(data) = fs_icon::icon_of_path_ql(&path)
+                    && current()
+                {
+                    emit(data);
                 }
             });
         });
+    }
 }
+
+// Quick Look may block on I/O. Keep type icons available even then.
+static TYPE_ICON_POOL: Lazy<rayon::ThreadPool> = Lazy::new(|| {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .thread_name(|index| format!("icon-type-{index}"))
+        .build()
+        .expect("failed to build type icon pool")
+});
+
+/// Thumbnails read the file. For a cloud file that is not (fully) on this Mac that read makes
+/// the provider download it and blocks until it has, so such files keep their type icon.
+fn thumbnail_allowed(cloud_roots: &crate::cloud_files::CloudRoots, path: &str) -> bool {
+    let legacy_cloud_folder = path.contains("OneDrive")
+        || path.contains("com~apple~CloudDocs")
+        || path.contains("Google Drive")
+        || path.contains("Dropbox");
+    !legacy_cloud_folder
+        && !cloud_roots.contains(Path::new(path))
+        && cloud_roots.state(Path::new(path)).is_none()
+}
+
+/// Thumbnails run on their own small pool. On rayon's global pool a few slow thumbnails
+/// (large or remote files) used to occupy every worker, so searches, sorts and node lookups
+/// that share that pool stalled, the IPC workers waiting on them ran out, and the UI froze
+/// (rows stayed empty, context menus did not open).
+static ICON_POOL: Lazy<rayon::ThreadPool> = Lazy::new(|| {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(3)
+        .thread_name(|index| format!("icon-thumbnail-{index}"))
+        .build()
+        .expect("failed to build icon thumbnail pool")
+});
+static LATEST_ICON_REQUEST: AtomicU64 = AtomicU64::new(0);
 
 #[allow(clippy::too_many_arguments)]
 pub fn run_background_event_loop(
@@ -528,7 +573,7 @@ pub fn run_background_event_loop(
                 }
             }
             recv(icon_viewport_rx) -> update => {
-                let update = update.expect("Icon viewport channel closed");
+                let update = icon_viewport_rx.try_iter().last().unwrap_or_else(|| update.expect("Icon viewport channel closed"));
                 handle_icon_viewport_update(&mut cache, update, &icon_update_tx);
             }
             recv(rescan_rx) -> request => {
@@ -650,21 +695,25 @@ pub(crate) fn build_search_cache(
     let walk_data = WalkData::new(path, ignore_paths, include_paths, true, move || {
         APP_QUIT.load(Ordering::Relaxed) || scan_cancellation_token.is_cancelled().is_none()
     });
-    let walking_done = AtomicBool::new(false);
-
     std::thread::scope(|s| {
-        s.spawn(|| {
-            while !walking_done.load(Ordering::Relaxed) {
-                let dirs = walk_data.num_dirs.load(Ordering::Relaxed);
-                let files = walk_data.num_files.load(Ordering::Relaxed);
-                let total = dirs + files;
-                emit_status_bar_update(app_handle, total, 0, 0);
-                std::thread::sleep(Duration::from_millis(100));
+        let (done, progress) = crossbeam_channel::bounded::<()>(0);
+        let counters = &walk_data;
+        s.spawn(move || {
+            while progress
+                .recv_timeout(Duration::from_millis(100))
+                .is_err_and(|e| e.is_timeout())
+            {
+                let dirs = counters.num_dirs.load(Ordering::Relaxed);
+                let files = counters.num_files.load(Ordering::Relaxed);
+                emit_status_bar_update(app_handle, dirs + files, 0, 0);
             }
         });
         let cache = SearchCache::walk_fs_with_walk_data(&walk_data, &APP_QUIT);
-        walking_done.store(true, Ordering::Relaxed);
-        cache
+        drop(done);
+        // Cancellation can also arrive while converting the walk into the name index.
+        cache.filter(|_| {
+            scan_cancellation_token.is_cancelled().is_some() && !APP_QUIT.load(Ordering::Relaxed)
+        })
     })
 }
 
@@ -691,31 +740,19 @@ fn perform_rescan(
     *processed_events = 0;
     reset_status_bar(app_handle);
 
-    let mut phantom1 = PathBuf::new();
-    let mut phantom2 = Vec::new();
-    let mut phantom3 = Vec::new();
-    let walk_data = cache.walk_data(
-        &mut phantom1,
-        &mut phantom2,
-        &mut phantom3,
+    // A rescan must collect the same sort keys as startup. Otherwise the
+    // next full-index sort issues a filesystem lookup for every single file.
+    let replacement = build_search_cache(
+        app_handle,
+        watch_root,
+        &cache.ignore_paths(),
+        &cache.include_paths(),
         scan_cancellation_token,
     );
-    let walking_done = AtomicBool::new(false);
-    let stopped = std::thread::scope(|s| {
-        s.spawn(|| {
-            while !walking_done.load(Ordering::Relaxed) {
-                let dirs = walk_data.num_dirs.load(Ordering::Relaxed);
-                let files = walk_data.num_files.load(Ordering::Relaxed);
-                let total = dirs + files;
-                emit_status_bar_update(app_handle, total, 0, 0);
-                std::thread::sleep(Duration::from_millis(100));
-            }
-        });
-        // If rescan is cancelled, we have nothing to do
-        let stopped = cache.rescan_with_walk_data(&walk_data).is_none();
-        walking_done.store(true, Ordering::Relaxed);
-        stopped
-    });
+    let stopped = replacement.is_none();
+    if let Some(replacement) = replacement {
+        *cache = replacement;
+    }
 
     *event_watcher = if stopped || indexing_paused.load(Ordering::SeqCst) {
         EventWatcher::noop()
@@ -841,6 +878,20 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thumbnails_skip_cloud_folders_but_not_local_files() {
+        let home = tempfile::tempdir().unwrap();
+        let roots = crate::cloud_files::CloudRoots::for_home(Some(home.path()));
+        let drive = home
+            .path()
+            .join("Library/CloudStorage/GoogleDrive-me@example.com/My Drive/video.mp4");
+        assert!(!thumbnail_allowed(&roots, &drive.to_string_lossy()));
+        let local = home.path().join("Pictures/photo.png");
+        std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+        std::fs::write(&local, b"png").unwrap();
+        assert!(thumbnail_allowed(&roots, &local.to_string_lossy()));
+    }
 
     #[test]
     fn indexing_pause_state_rebuilds_the_watcher_only_when_state_changes() {

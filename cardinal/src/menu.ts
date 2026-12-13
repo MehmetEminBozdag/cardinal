@@ -7,7 +7,7 @@ import { openPreferences } from './utils/openPreferences';
 import { dispatchAppMenuAction } from './appMenuActions';
 import { WORKSPACE_TOOLBAR_VISIBILITY_KEY } from './hooks/useWorkspaceToolbarVisibility';
 
-const HELP_UPDATES_URL = 'https://github.com/cardisoft/cardinal/releases';
+const HELP_UPDATES_URL = 'https://github.com/MehmetEminBozdag/cardinal/releases/latest';
 
 let menuInitPromise: Promise<void> | null = null;
 

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { homeDir } from '@tauri-apps/api/path';
 import { parentPath } from '../utils/folderSize';
+import type { CloudState } from '../types/search';
+import { getUserSettings } from '../utils/userSettings';
 
 export type SizeItemKind = 'dir' | 'file' | 'small';
 
@@ -9,9 +11,17 @@ export type SizeItem = {
   name: string;
   path: string;
   kind: SizeItemKind;
+  /** Space on this Mac (allocated). */
   size: number;
+  /** Space in the cloud / when fully downloaded (logical). */
+  logicalSize: number;
   fileCount: number;
   unreadableCount: number;
+  /** This folder itself could not be read (not just something inside it). */
+  unreadable: boolean;
+  /** Cloud folder that is not downloaded; its contents were not counted. */
+  cloudOnly: boolean;
+  cloudOnlyCount: number;
   children?: SizeItem[];
 };
 
@@ -19,9 +29,13 @@ export type SizeListing = {
   path: string;
   rootPath: string;
   size: number;
+  logicalSize: number;
+  cloudOnlyCount: number;
   fileCount: number;
   unreadableCount: number;
   items: SizeItem[];
+  /** Cloud state of items that are not fully on this Mac, keyed by path. */
+  cloud: Record<string, CloudState>;
 };
 
 export type SizeStatus = {
@@ -37,6 +51,8 @@ export type SizeStatus = {
   scannedAt: number | null;
   lastScanMs: number | null;
   fromSnapshot: boolean;
+  /** The tree includes a scan the user stopped; some folders keep older sizes. */
+  partial?: boolean;
   pendingUpdates: number;
   version: number;
   /** Size of ~/.Trash when it is inside the scanned tree. */
@@ -60,7 +76,12 @@ export type SizeSuggestion = {
   size: number;
 };
 
-export type SizeViewMode = 'list' | 'treemap' | 'suggestions';
+export type CloudFolder = { name: string; path: string };
+
+export type SizeViewMode = 'list' | 'treemap' | 'columns' | 'suggestions';
+
+const sameOrInside = (path: string, root: string) =>
+  path === root || path.startsWith(root === '/' ? '/' : `${root}/`);
 
 const ACTIVE_POLL_MS = 700;
 const IDLE_POLL_MS = 5_000;
@@ -91,9 +112,10 @@ export function useFolderSizes(active: boolean) {
   const [currentPath, setCurrentPath] = useState<string | null>(null);
   const [listing, setListing] = useState<SizeListing | null>(null);
   const [suggestions, setSuggestions] = useState<SizeSuggestion[]>([]);
-  const [mode, setMode] = useState<SizeViewMode>('list');
+  const [mode, setMode] = useState<SizeViewMode>(() => getUserSettings().defaultSizeView);
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolume] = useState<VolumeSpace | null>(null);
+  const [cloudFolders, setCloudFolders] = useState<CloudFolder[]>([]);
   const autoStarted = useRef(false);
 
   useEffect(() => {
@@ -128,20 +150,29 @@ export function useFolderSizes(active: boolean) {
     return () => window.clearInterval(timer);
   }, [active, refreshStatus]);
 
+  /**
+   * Shows `path`. The backend scans it only when needed: a folder a recent scan already
+   * measured (Home after Whole Disk, a cloud folder scanned earlier, the root shown before
+   * the last switch) is just opened. `force` (Rescan) always scans.
+   */
+  const rootPath = status?.rootPath ?? null;
   const scan = useCallback(
-    async (path: string) => {
+    async (path: string, options?: { force?: boolean }) => {
       setError(null);
+      const insideTree = rootPath != null && sameOrInside(path, rootPath);
       try {
-        await invoke<boolean>('start_size_scan', { path });
-        const root = status?.rootPath;
-        const insideTree = root != null && (path === root || path.startsWith(`${root}/`));
-        if (!insideTree || root === path) setCurrentPath(path);
+        await invoke<'reused' | 'started' | 'refused'>('start_size_scan', {
+          path,
+          force: options?.force ?? false,
+        });
+        // Rescanning a subfolder from its menu keeps the current view.
+        if (!options?.force || !insideTree || rootPath === path) setCurrentPath(path);
         void refreshStatus();
       } catch (cause) {
         setError(String(cause));
       }
     },
-    [refreshStatus, status?.rootPath],
+    [refreshStatus, rootPath],
   );
 
   // First visit with nothing scanned yet: scan the home folder.
@@ -217,6 +248,18 @@ export function useFolderSizes(active: boolean) {
     };
   }, [active, rootForVolume, version]);
 
+  // Cloud folders (Google Drive, iCloud Drive, …) offered next to Home and Whole Disk.
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    invoke<CloudFolder[]>('list_cloud_folders')
+      .then((folders) => !cancelled && setCloudFolders(Array.isArray(folders) ? folders : []))
+      .catch(() => !cancelled && setCloudFolders([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [active]);
+
   const navigate = useCallback((path: string) => setCurrentPath(path), []);
 
   const goUp = useCallback(() => {
@@ -225,12 +268,19 @@ export function useFolderSizes(active: boolean) {
   }, [status?.rootPath]);
 
   const rescanCurrent = useCallback(() => {
-    if (currentPath) void scan(currentPath);
+    if (currentPath) void scan(currentPath, { force: true });
   }, [currentPath, scan]);
 
   const cancel = useCallback(() => {
     void invoke('cancel_size_scan');
   }, []);
+
+  // Rescan the current root now, from any tab (status bar refresh button).
+  const refreshFolderSizes = useCallback(() => {
+    void invoke<boolean>('refresh_folder_sizes')
+      .then(() => refreshStatus())
+      .catch(console.error);
+  }, [refreshStatus]);
 
   return {
     status,
@@ -239,12 +289,14 @@ export function useFolderSizes(active: boolean) {
     listing,
     suggestions,
     volume,
+    cloudFolders,
     mode,
     setMode,
     error,
     scan,
     rescanCurrent,
     cancel,
+    refreshFolderSizes,
     navigate,
     goUp,
   };

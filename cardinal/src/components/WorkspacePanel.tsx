@@ -307,10 +307,19 @@ export function WorkspacePanel(props: WorkspacePanelProps): React.JSX.Element {
             {operations.fileOperations.map((operation) => (
               <OperationRow
                 key={operation.id}
-                label={t('workspace.operations.trash')}
-                state={t(`workspace.operations.fileStates.${operation.state}`, {
-                  count: operation.itemCount,
-                })}
+                label={t(
+                  operation.kind === 'delete'
+                    ? 'workspace.operations.delete'
+                    : 'workspace.operations.trash',
+                )}
+                state={t(
+                  operation.kind === 'delete'
+                    ? `workspace.operations.deleteStates.${operation.state}`
+                    : `workspace.operations.fileStates.${operation.state}`,
+                  {
+                    count: operation.itemCount,
+                  },
+                )}
               />
             ))}
             {!operations.isSearching &&

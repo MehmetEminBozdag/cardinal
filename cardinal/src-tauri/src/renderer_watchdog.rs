@@ -44,6 +44,26 @@ pub(crate) fn renderer_heartbeat(app: tauri::AppHandle) {
     }
 }
 
+/// True when no part of the window is on screen. Asked on the main thread; a main thread that
+/// does not answer within two seconds counts as on screen, so a real hang still recovers.
+fn occluded(window: &tauri::WebviewWindow) -> bool {
+    use objc2_app_kit::{NSWindow, NSWindowOcclusionState};
+    let (tx, rx) = std::sync::mpsc::channel();
+    let target = window.clone();
+    let asked = window.run_on_main_thread(move || {
+        let hidden = target.ns_window().ok().is_some_and(|ptr| {
+            // SAFETY: Tauri hands out the live NSWindow of this webview window, used on the
+            // main thread only.
+            let ns_window = unsafe { &*(ptr as *const NSWindow) };
+            !ns_window
+                .occlusionState()
+                .contains(NSWindowOcclusionState::Visible)
+        });
+        let _ = tx.send(hidden);
+    });
+    asked.is_ok() && rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false)
+}
+
 pub(crate) fn start(app: tauri::AppHandle) {
     record(&app, "Renderer watchdog started");
     std::thread::spawn(move || {
@@ -53,8 +73,12 @@ pub(crate) fn start(app: tauri::AppHandle) {
             let Some(window) = app.get_webview_window("main") else {
                 continue;
             };
-            let visible =
-                window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
+            // A window behind others, on another Space or under a locked screen counts as
+            // hidden: macOS suspends its web content, so missing heartbeats are expected there
+            // and reloading would throw away the user's view.
+            let visible = window.is_visible().unwrap_or(false)
+                && !window.is_minimized().unwrap_or(false)
+                && !occluded(&window);
             if health.check(now(), visible, LAST_RESPONSE.load(Ordering::Relaxed)) {
                 tracing::warn!(
                     "Renderer unresponsive for 60s; reloading main webview (maximum 3 per 10 minutes)"

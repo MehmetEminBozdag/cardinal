@@ -82,7 +82,22 @@
     "confirmTrash_one": "Move the selected item to Trash?",
     "confirmTrash_other": "Move {{count}} selected items to Trash?",
     "trashFailed": "The item could not be moved to Trash.",
-    "resetColumnWidths": "Reset Column Widths"
+    "confirmDelete_one": "Delete the selected item immediately? This can't be undone.",
+    "confirmDelete_other": "Delete {{count}} selected items immediately? This can't be undone.",
+    "deleteFailed": "The item could not be deleted.",
+    "resetColumnWidths": "Reset Column Widths",
+    "openWith": "Open With",
+    "openWithDefault": "{{name}} (default)",
+    "removeDownload": "Remove Download (Keep in Cloud)",
+    "removeDownloadFailed_one": "The local copy could not be removed.",
+    "removeDownloadFailed_other": "The local copies of {{count}} items could not be removed.",
+    "trashCloud_one": "Delete Everywhere (to Cloud Trash)…",
+    "trashCloud_other": "Delete {{count}} Items Everywhere (to Cloud Trash)…",
+    "confirmTrashCloud_one": "Delete the selected cloud item from this Mac and from the cloud? The cloud service keeps it in its own trash (Google Drive: 30 days), where it can be restored.",
+    "confirmTrashCloud_other": "Delete {{count}} selected cloud items from this Mac and from the cloud? The cloud service keeps them in its own trash (Google Drive: 30 days), where they can be restored.",
+    "confirmDeleteCloud_one": "Delete the selected cloud item immediately? It is deleted from the cloud too; whether the service keeps a copy in its trash depends on the service.",
+    "confirmDeleteCloud_other": "Delete {{count}} selected cloud items immediately? They are deleted from the cloud too; whether the service keeps a copy in its trash depends on the service.",
+    "rescanFolder": "Rescan (Including Subfolders)"
   },
   "statusBar": {
     "tabs": {
@@ -113,7 +128,14 @@
     "resultsCount_other": "{{formatted}} results",
     "duration": "{{value}}ms",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "Results • Duration"
+    "resultsTitle": "Results • Duration",
+    "folderSizes": {
+      "label": "Folder sizes:",
+      "hint": "Time since the last full folder size scan. Cardinal rescans once a day while the Mac is idle.",
+      "scanning": "scanning…",
+      "never": "not scanned yet",
+      "refresh": "Rescan folder sizes now"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +204,46 @@
     },
     "save": "Save",
     "reset": "Restore defaults",
-    "close": "Close"
+    "close": "Close",
+    "behavior": {
+      "title": "Behaviour",
+      "liveSearchRefresh": {
+        "label": "Refresh results live",
+        "hint": "Re-run the current search when files are added, renamed or removed."
+      },
+      "folderSizesInSearch": {
+        "label": "Folder sizes in search",
+        "hint": "Show measured folder sizes in the Size column (⏳ = changed since measured)."
+      },
+      "fadeCloudItems": {
+        "label": "Fade cloud items",
+        "hint": "Dim cloud files and folders that are not fully on this Mac."
+      },
+      "dailySizeRefresh": {
+        "label": "Daily folder size refresh",
+        "hint": "Rescan folder sizes once a day while the Mac is idle and quiet."
+      },
+      "sizeScanFresh": {
+        "label": "Reuse recent size scans",
+        "hint": "Opening a folder covered by a scan this recent does not scan again.",
+        "options": {
+          "0": "Always scan",
+          "15": "15 minutes",
+          "60": "1 hour",
+          "360": "6 hours",
+          "1440": "1 day"
+        }
+      },
+      "sizeUnits": {
+        "label": "Size units",
+        "hint": "Decimal matches Finder; binary uses 1024-byte units.",
+        "decimal": "Decimal (1 KB = 1000 B)",
+        "binary": "Binary (1 KiB = 1024 B)"
+      },
+      "defaultSizeView": {
+        "label": "Size tab opens in"
+      }
+    }
   },
   "language": {
     "label": "Language",
@@ -289,6 +350,12 @@
         "completed": "Moved {{count}} items",
         "failed": "Failed to move {{count}} items"
       },
+      "delete": "Delete Immediately",
+      "deleteStates": {
+        "running": "Deleting {{count}} items",
+        "completed": "Deleted {{count}} items",
+        "failed": "Failed to delete {{count}} items"
+      },
       "running": "Running",
       "paused": "Paused",
       "pauseIndexing": "Pause indexing",
@@ -311,7 +378,8 @@
         "sources": {
           "contextMenu": "Move to Trash",
           "appUninstall": "App uninstall",
-          "orphans": "Orphaned leftovers"
+          "orphans": "Orphaned leftovers",
+          "permanentDelete": "Delete Immediately"
         }
       }
     },
@@ -337,21 +405,28 @@
     "smallFiles_other": "{{formatted}} small files (< 1 MB)",
     "unreadable_one": "{{formatted}} folder could not be read — grant Full Disk Access",
     "unreadable_other": "{{formatted}} folders could not be read — grant Full Disk Access",
-    "unreadableItem_one": "{{count}} subfolder could not be read",
-    "unreadableItem_other": "{{count}} subfolders could not be read",
+    "unreadableProtected_one": "{{formatted}} protected folder could not be read",
+    "unreadableProtected_other": "{{formatted}} protected folders could not be read",
     "breadcrumbs": "Folder path",
     "roots": {
       "label": "Scan location",
       "home": "Home Folder",
       "disk": "Entire Disk",
       "pathPlaceholder": "Folder path to scan…",
-      "scan": "Scan"
+      "scan": "Scan",
+      "cloudHint": "Scanning a cloud folder also lists folders that are not downloaded yet (names and sizes, not file contents) so its cloud size is known.",
+      "stop": "Stop",
+      "stopHint": "Stop this scan; what was measured so far is kept",
+      "remove": "Remove {{path}} from the list",
+      "add": "+ Add",
+      "addHint": "Pin the typed path (or the folder shown) next to Home and Whole Disk"
     },
     "modes": {
       "label": "View",
       "list": "List",
       "treemap": "Treemap",
-      "suggestions": "Suggestions"
+      "suggestions": "Suggestions",
+      "columns": "Columns"
     },
     "actions": {
       "up": "Parent folder",
@@ -370,10 +445,11 @@
       "idle": "Choose a location to measure folder sizes.",
       "scanning": "Scanning {{path}} — {{files}} files, {{size}}",
       "ready": "{{files}} files · {{size}}",
-      "fromSnapshot": "from last session, refreshing",
+      "scannedAgo": "scanned {{ago}}",
       "scanTime": "scanned in {{seconds}} s",
       "live": "live",
-      "updating": "updating…"
+      "updating": "updating…",
+      "partial": "stopped early — some folders show older sizes"
     },
     "suggestions": {
       "empty": "No known cache or temporary folders above 50 MB were found. Scan your home folder.",
@@ -497,6 +573,47 @@
       "trash": "Trash: {{size}}",
       "hint": "Available now: {{now}}. Finder's figure also counts purgeable space.",
       "trashHint": "Items moved to the Trash free space only after you empty it."
+    },
+    "unreadableSelf": "This folder could not be read",
+    "unreadableDialog": {
+      "title": "Folders that could not be read",
+      "close": "Close",
+      "intro": "These folders are skipped by the size scan, so their contents are not counted. Click a path to show it in Finder.",
+      "loading": "Loading…",
+      "truncated": "Showing {{shown}} of {{total}} folders.",
+      "reveal": "Show in Finder",
+      "reasons": {
+        "permission": {
+          "title": "Owner only",
+          "why": "Only the owner (usually root, the system administrator account) may open these folders. Full Disk Access does not change file ownership, so no app permission opens them."
+        },
+        "protected": {
+          "title": "Protected by macOS",
+          "why": "System Integrity Protection or macOS privacy rules lock these folders even for apps with Full Disk Access."
+        },
+        "missing": {
+          "title": "No longer exists",
+          "why": "These folders were removed or renamed after the scan."
+        },
+        "other": {
+          "title": "Other errors",
+          "why": "Reading failed for another reason (for example a disconnected drive)."
+        }
+      }
+    },
+    "measure": {
+      "label": "Sort by",
+      "disk": "On disk",
+      "cloud": "In cloud",
+      "cloudOnly_one": "{{formatted}} cloud folder not downloaded",
+      "cloudOnly_other": "{{formatted}} cloud folders not downloaded",
+      "cloudOnlyHint": "Their contents are not counted. Scan the cloud folder from the buttons above to include them."
+    },
+    "columns": {
+      "label": "Folders by size, column by column",
+      "hint": "Scroll: zoom · Shift+scroll / horizontal swipe: move sideways · middle button: drag · double-click: open",
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items"
     }
   },
   "apps": {
@@ -576,6 +693,18 @@
   "dialog": {
     "cancel": "Cancel",
     "moveToTrash": "Move to Trash",
+    "deleteImmediately": "Delete Immediately",
     "ok": "OK"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "Folder size from the last size scan",
+      "stale": "Folder changed since the last size scan; the size may be out of date",
+      "incomplete": "Some folders inside could not be read; the real size may be larger"
+    },
+    "cloud": {
+      "online": "In the cloud only: takes almost no space on this Mac",
+      "partial": "Cloud item: the space it takes on this Mac depends on what is downloaded"
+    }
   }
 }

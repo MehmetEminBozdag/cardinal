@@ -1,8 +1,10 @@
 use crate::{FileNodes, NAME_POOL, SlabIndex};
-use itertools::Itertools;
 use search_cancel::CancellationToken;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, time::Instant};
+use std::{
+    collections::{BTreeMap, btree_map::Entry},
+    time::Instant,
+};
 use thin_vec::ThinVec;
 use tracing::info;
 
@@ -77,18 +79,25 @@ impl NameIndex {
     }
 
     pub fn all_indices(&self, cancellation_token: CancellationToken) -> Option<Vec<SlabIndex>> {
-        self.map
-            .values()
-            .flat_map(|indices| indices.iter().copied())
-            .enumerate()
-            .map(|(i, index)| {
-                cancellation_token
-                    .is_cancelled_sparse(i)
-                    .map(|()| index)
-                    .ok_or(())
-            })
-            .try_collect()
-            .ok()
+        self.all_indices_with_capacity(cancellation_token, 0)
+    }
+
+    pub(crate) fn all_indices_with_capacity(
+        &self,
+        token: CancellationToken,
+        capacity: usize,
+    ) -> Option<Vec<SlabIndex>> {
+        token.is_cancelled()?;
+        let mut out = Vec::with_capacity(capacity);
+        let mut next_check = search_cancel::CANCEL_CHECK_INTERVAL;
+        for group in self.map.values() {
+            out.extend_from_slice(&group.indices);
+            if out.len() >= next_check {
+                token.is_cancelled()?;
+                next_check = out.len() + search_cancel::CANCEL_CHECK_INTERVAL;
+            }
+        }
+        Some(out)
     }
 
     pub fn get(&self, name: &str) -> Option<&SortedSlabIndices> {
@@ -103,13 +112,17 @@ impl NameIndex {
     ///
     /// The index must be inserted with it's full path ordered.
     pub unsafe fn add_index_ordered(&mut self, name: &str, index: SlabIndex) {
-        if let Some(existing) = self.map.get_mut(name) {
-            unsafe {
-                existing.insert_ordered(index);
+        unsafe { self.add_interned_ordered(NAME_POOL.push(name), index) }
+    }
+
+    /// # Safety
+    /// Nodes with the same name must be supplied in path order.
+    pub(crate) unsafe fn add_interned_ordered(&mut self, name: &'static str, index: SlabIndex) {
+        match self.map.entry(name) {
+            Entry::Occupied(mut entry) => unsafe { entry.get_mut().insert_ordered(index) },
+            Entry::Vacant(entry) => {
+                entry.insert(SortedSlabIndices::new(index));
             }
-        } else {
-            let interned = NAME_POOL.push(name);
-            self.map.insert(interned, SortedSlabIndices::new(index));
         }
     }
 

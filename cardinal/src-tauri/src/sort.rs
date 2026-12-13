@@ -1,13 +1,16 @@
 use fswalk::NodeFileType;
+use rayon::prelude::*;
 use search_cache::{SearchResultNode, SlabIndex, SlabNodeMetadataCompact};
 use serde::Deserialize;
-use std::{cmp::Ordering as StdOrdering, path::Path};
+use std::{cmp::Ordering as StdOrdering, collections::HashMap, path::Path};
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SortStatePayload {
     pub key: SortKeyPayload,
     pub direction: SortDirectionPayload,
+    #[serde(default)]
+    pub folder_sizes: bool,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -58,66 +61,50 @@ pub(crate) fn sort_entries(entries: &mut [SortEntry], sort: &SortStatePayload) {
     entries.sort_by(|a, b| compare_entries(a, b, sort));
 }
 
+/// Extract each numeric key once. Slab index is the deterministic tie-breaker
+/// in both directions, including missing timestamps and directory sentinels.
 pub(crate) fn sort_metadata_indices_cancellable(
-    entries: &mut [(SlabIndex, SlabNodeMetadataCompact)],
+    indices: &[SlabIndex],
+    metadata: &[SlabNodeMetadataCompact],
     sort: &SortStatePayload,
+    folder_sizes: &HashMap<SlabIndex, u64>,
     is_cancelled: impl Fn() -> bool,
-) -> bool {
-    const CHUNK_SIZE: usize = 16_384;
+) -> Option<Vec<SlabIndex>> {
+    const CHUNK: usize = 16_384;
+    assert_eq!(indices.len(), metadata.len());
+    let mut keys = Vec::with_capacity(indices.len());
+    for (ids, values) in indices.chunks(CHUNK).zip(metadata.chunks(CHUNK)) {
+        if is_cancelled() {
+            return None;
+        }
+        keys.extend(ids.iter().zip(values).map(|(&id, value)| {
+            let key = metadata_numeric(value, sort.key);
+            let key = if key == -1 && !folder_sizes.is_empty() {
+                folder_sizes
+                    .get(&id)
+                    .map_or(key, |&size| size.min(i64::MAX as u64) as i64)
+            } else {
+                key
+            };
+            (key, id)
+        }));
+    }
     if is_cancelled() {
-        return false;
+        return None;
     }
-    let compare = |(index_a, metadata_a): &(SlabIndex, SlabNodeMetadataCompact),
-                   (index_b, metadata_b): &(SlabIndex, SlabNodeMetadataCompact)| {
-        let ordering = metadata_numeric(metadata_a, sort.key)
-            .cmp(&metadata_numeric(metadata_b, sort.key))
-            .then_with(|| index_a.get().cmp(&index_b.get()));
-        match sort.direction {
-            SortDirectionPayload::Asc => ordering,
-            SortDirectionPayload::Desc => ordering.reverse(),
-        }
-    };
-
-    for chunk in entries.chunks_mut(CHUNK_SIZE) {
-        if is_cancelled() {
-            return false;
-        }
-        chunk.sort_unstable_by(&compare);
+    // The comparator must stay total even if a newer request arrives mid-sort.
+    if keys.len() > CHUNK {
+        keys.par_sort_unstable();
+    } else {
+        keys.sort_unstable();
     }
-
-    let mut source = entries.to_vec();
-    let mut target = source.clone();
-    let mut width = CHUNK_SIZE;
-    while width < source.len() {
-        if is_cancelled() {
-            return false;
-        }
-        for start in (0..source.len()).step_by(width.saturating_mul(2)) {
-            let middle = (start + width).min(source.len());
-            let end = (start + width.saturating_mul(2)).min(source.len());
-            let (mut left, mut right, mut output) = (start, middle, start);
-            while left < middle && right < end {
-                if output.is_multiple_of(CHUNK_SIZE) && is_cancelled() {
-                    return false;
-                }
-                if compare(&source[left], &source[right]) != StdOrdering::Greater {
-                    target[output] = source[left];
-                    left += 1;
-                } else {
-                    target[output] = source[right];
-                    right += 1;
-                }
-                output += 1;
-            }
-            target[output..output + (middle - left)].clone_from_slice(&source[left..middle]);
-            output += middle - left;
-            target[output..output + (end - right)].clone_from_slice(&source[right..end]);
-        }
-        std::mem::swap(&mut source, &mut target);
-        width = width.saturating_mul(2);
+    if is_cancelled() {
+        return None;
     }
-    entries.clone_from_slice(&source);
-    !is_cancelled()
+    if matches!(sort.direction, SortDirectionPayload::Desc) {
+        keys.reverse();
+    }
+    Some(keys.into_iter().map(|(_, id)| id).collect())
 }
 
 fn normalize_path(path: &Path) -> String {
@@ -230,6 +217,7 @@ mod tests {
     #[test]
     fn filename_sort_keeps_directories_before_files() {
         let sort_state = SortStatePayload {
+            folder_sizes: false,
             key: SortKeyPayload::Filename,
             direction: SortDirectionPayload::Asc,
         };
@@ -260,6 +248,7 @@ mod tests {
     #[test]
     fn size_sort_prioritizes_directories_and_paths_for_ties() {
         let sort_state = SortStatePayload {
+            folder_sizes: false,
             key: SortKeyPayload::Size,
             direction: SortDirectionPayload::Asc,
         };
@@ -280,98 +269,89 @@ mod tests {
     }
 
     #[test]
-    fn metadata_sort_orders_recent_files_without_expanding_paths() {
-        let sort_state = SortStatePayload {
-            key: SortKeyPayload::Mtime,
-            direction: SortDirectionPayload::Desc,
-        };
-        let mut entries = vec![
-            (
-                SlabIndex::new(7),
-                metadata_with_dates(NodeFileType::File, 10, 100, 200),
-            ),
-            (
-                SlabIndex::new(3),
-                metadata_with_dates(NodeFileType::File, 10, 100, 900),
-            ),
-            (
-                SlabIndex::new(5),
-                metadata_with_dates(NodeFileType::File, 10, 100, 400),
-            ),
+    fn measured_folders_sort_by_displayed_bytes_between_files() {
+        let ids: Vec<_> = (0..4).map(SlabIndex::new).collect();
+        let metadata = [
+            metadata_with_type(NodeFileType::Dir, 0),
+            metadata_with_type(NodeFileType::File, 100),
+            metadata_with_type(NodeFileType::Dir, 0),
+            metadata_with_type(NodeFileType::File, 10),
         ];
-
-        assert!(sort_metadata_indices_cancellable(
-            &mut entries,
-            &sort_state,
-            || false
-        ));
-
-        assert_eq!(
-            entries
-                .iter()
-                .map(|(slab_index, _)| slab_index.get())
-                .collect::<Vec<_>>(),
-            vec![3, 5, 7]
-        );
+        let sizes = HashMap::from([(ids[0], 50)]);
+        let sort = SortStatePayload {
+            key: SortKeyPayload::Size,
+            direction: SortDirectionPayload::Desc,
+            folder_sizes: true,
+        };
+        let sorted =
+            sort_metadata_indices_cancellable(&ids, &metadata, &sort, &sizes, || false).unwrap();
+        assert_eq!(sorted, [ids[1], ids[0], ids[3], ids[2]]);
     }
 
     #[test]
-    fn metadata_sort_stops_when_generation_is_cancelled() {
-        let sort_state = SortStatePayload {
-            key: SortKeyPayload::Mtime,
-            direction: SortDirectionPayload::Desc,
-        };
-        let mut entries = vec![
-            (
-                SlabIndex::new(1),
-                metadata_with_dates(NodeFileType::File, 1, 1, 1),
-            ),
-            (
-                SlabIndex::new(2),
-                metadata_with_dates(NodeFileType::File, 1, 1, 2),
-            ),
-        ];
-
-        assert!(!sort_metadata_indices_cancellable(
-            &mut entries,
-            &sort_state,
-            || true
-        ));
+    fn metadata_sort_matches_reference_in_both_directions() {
+        let ids: Vec<_> = (0..50_003).rev().map(SlabIndex::new).collect();
+        let metadata: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                let i = id.get() as u64;
+                match i % 11 {
+                    0 => SlabNodeMetadataCompact::unaccessible(),
+                    1 => metadata_with_type(NodeFileType::Dir, 0),
+                    _ => metadata_with_dates(NodeFileType::File, i % 997, i % 43, i % 71),
+                }
+            })
+            .collect();
+        for key in [
+            SortKeyPayload::Size,
+            SortKeyPayload::Mtime,
+            SortKeyPayload::Ctime,
+        ] {
+            let mut expected: Vec<_> = ids.iter().copied().zip(metadata.iter()).collect();
+            expected.sort_unstable_by_key(|(id, value)| (metadata_numeric(value, key), *id));
+            for direction in [SortDirectionPayload::Asc, SortDirectionPayload::Desc] {
+                let actual = sort_metadata_indices_cancellable(
+                    &ids,
+                    &metadata,
+                    &SortStatePayload {
+                        key,
+                        direction,
+                        folder_sizes: false,
+                    },
+                    &HashMap::new(),
+                    || false,
+                )
+                .unwrap();
+                assert!(actual.iter().copied().eq(expected.iter().map(|x| x.0)));
+                expected.reverse();
+            }
+        }
     }
 
     #[test]
     fn cancelled_metadata_sort_does_not_poison_the_next_sort() {
-        use std::cell::Cell;
-
-        let sort_state = SortStatePayload {
+        let sort = SortStatePayload {
             key: SortKeyPayload::Size,
             direction: SortDirectionPayload::Asc,
+            folder_sizes: false,
         };
-        let mut entries = (0..40_000)
-            .rev()
-            .map(|index| {
-                (
-                    SlabIndex::new(index),
-                    metadata_with_type(NodeFileType::File, index as u64),
-                )
-            })
-            .collect::<Vec<_>>();
-        let checks = Cell::new(0usize);
-        assert!(!sort_metadata_indices_cancellable(
-            &mut entries,
-            &sort_state,
-            || {
+        let ids: Vec<_> = (0..40_000).rev().map(SlabIndex::new).collect();
+        let values = vec![metadata_with_type(NodeFileType::File, 1); ids.len()];
+        assert!(
+            sort_metadata_indices_cancellable(&ids, &values, &sort, &HashMap::new(), || true)
+                .is_none()
+        );
+        let checks = std::cell::Cell::new(0);
+        assert!(
+            sort_metadata_indices_cancellable(&ids, &values, &sort, &HashMap::new(), || {
                 checks.set(checks.get() + 1);
                 checks.get() > 2
-            }
-        ));
-
-        assert!(sort_metadata_indices_cancellable(
-            &mut entries,
-            &sort_state,
-            || false
-        ));
-        assert_eq!(entries.first().map(|entry| entry.0.get()), Some(0));
-        assert_eq!(entries.last().map(|entry| entry.0.get()), Some(39_999));
+            })
+            .is_none()
+        );
+        let sorted =
+            sort_metadata_indices_cancellable(&ids, &values, &sort, &HashMap::new(), || false)
+                .unwrap();
+        assert!(sorted.iter().eq(ids.iter().rev()));
     }
 }

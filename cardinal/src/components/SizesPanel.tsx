@@ -4,16 +4,42 @@ import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import type { SizeItem, SizeSuggestion, useFolderSizes } from '../hooks/useFolderSizes';
 import { SizeTreemap } from './SizeTreemap';
+import { UnreadableFoldersDialog } from './UnreadableFoldersDialog';
+import { SizeColumns } from './SizeColumns';
+import { formatAgo } from './StatusBar';
+import type { ColumnNode } from './SizeColumns';
+import { useUserSettings } from '../utils/userSettings';
+import type { ContextMenuEntry } from '../hooks/useContextMenu';
 import { breadcrumbs, formatBytes, parentPath, tildePath } from '../utils/folderSize';
 import { openResultPath } from '../utils/openResultPath';
 
 type FolderSizes = ReturnType<typeof useFolderSizes>;
 
+const CUSTOM_ROOTS_KEY = 'cardinal.sizeRoots';
+
+const trimSlash = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
+
+function loadCustomRoots(): string[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(CUSTOM_ROOTS_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 type SizesPanelProps = {
   sizes: FolderSizes;
   filterQuery: string;
-  onItemContextMenu: (event: ReactMouseEvent<HTMLElement>, paths: string[]) => void;
+  onItemContextMenu: (
+    event: ReactMouseEvent<HTMLElement>,
+    paths: string[],
+    extraItems?: ContextMenuEntry[],
+  ) => void;
   onRequestFullDiskAccess: () => void;
+  // With Full Disk Access granted, the remaining unreadable folders are root-only or
+  // SIP-protected: the permission cannot open them, so it must not be suggested.
+  fullDiskAccessGranted: boolean;
 };
 
 export function SizesPanel({
@@ -21,11 +47,27 @@ export function SizesPanel({
   filterQuery,
   onItemContextMenu,
   onRequestFullDiskAccess,
+  fullDiskAccessGranted,
 }: SizesPanelProps): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const { status, home, currentPath, listing, suggestions, volume, mode, setMode, error } = sizes;
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [pathInput, setPathInput] = useState('');
+  const [showUnreadable, setShowUnreadable] = useState(false);
+  const { fadeCloudItems } = useUserSettings();
+  // Which size drives sorting and the share bars when cloud and disk sizes differ.
+  const [measure, setMeasure] = useState<'disk' | 'cloud'>('disk');
+  const cloudFolders = sizes.cloudFolders;
+  const inCloudFolder = cloudFolders.some(
+    (folder) => currentPath === folder.path || currentPath?.startsWith(`${folder.path}/`),
+  );
+  // Cloud vs. disk sizes only matter inside cloud folders; Home and Whole Disk show disk use.
+  const showCloudSizes = !!listing && inCloudFolder;
+  const byCloud = showCloudSizes && measure === 'cloud';
+  const measureOf = useCallback(
+    (item: { size: number; logicalSize: number }) => (byCloud ? item.logicalSize : item.size),
+    [byCloud],
+  );
   const locale = i18n.language;
   const bytes = useCallback((value: number) => formatBytes(value, locale), [locale]);
   const count = useCallback((value: number) => value.toLocaleString(locale), [locale]);
@@ -39,10 +81,11 @@ export function SizesPanel({
   const items = useMemo(() => {
     const query = filterQuery.trim().toLowerCase();
     const all = listing?.items ?? [];
-    return query
+    const filtered = query
       ? all.filter((i) => i.kind !== 'small' && i.name.toLowerCase().includes(query))
       : all;
-  }, [filterQuery, listing?.items]);
+    return byCloud ? [...filtered].sort((a, b) => b.logicalSize - a.logicalSize) : filtered;
+  }, [byCloud, filterQuery, listing?.items]);
 
   const open = useCallback(
     (item: SizeItem) => {
@@ -65,9 +108,20 @@ export function SizesPanel({
         return;
       }
       setSelectedPath(item.path);
-      onItemContextMenu(event, [item.path]);
+      // Folders can be re-measured (with everything inside) right from the menu.
+      const rescan: ContextMenuEntry[] =
+        item.kind === 'dir'
+          ? [
+              {
+                id: 'context_menu.rescan_folder',
+                text: t('contextMenu.rescanFolder'),
+                action: () => void sizes.scan(item.path, { force: true }),
+              },
+            ]
+          : [];
+      onItemContextMenu(event, [item.path], rescan);
     },
-    [onItemContextMenu],
+    [onItemContextMenu, sizes, t],
   );
 
   const showSuggestion = useCallback(
@@ -85,9 +139,64 @@ export function SizesPanel({
   }, [home, pathInput, sizes]);
 
   const scanning = status?.phase === 'scanning';
+  const scanningPath = scanning ? trimSlash(status?.scanningPath ?? '') : null;
+  const [customRoots, setCustomRoots] = useState<string[]>(loadCustomRoots);
+  const saveCustomRoots = useCallback((next: string[]) => {
+    setCustomRoots(next);
+    try {
+      window.localStorage.setItem(CUSTOM_ROOTS_KEY, JSON.stringify(next));
+    } catch {
+      // The pinned roots still apply for this session.
+    }
+  }, []);
+  const addCustomRoot = useCallback(() => {
+    const typed = pathInput.trim().replace(/^~(?=$|\/)/, home ?? '~');
+    const value = trimSlash(typed || currentPath || '');
+    if (!value.startsWith('/') || customRoots.includes(value)) return;
+    saveCustomRoots([...customRoots, value]);
+    setPathInput('');
+  }, [currentPath, customRoots, home, pathInput, saveCustomRoots]);
+  // A root button turns into Stop while its own scan runs; the others stay usable and
+  // switch the scan to their folder.
+  const rootButton = (
+    key: string,
+    label: React.ReactNode,
+    path: string | null,
+    options: { className?: string; title?: string; onRemove?: () => void } = {},
+  ) => {
+    const running = path !== null && scanningPath === trimSlash(path);
+    return (
+      <span key={key} className={`sizes-root${options.className ? ` ${options.className}` : ''}`}>
+        <button
+          type="button"
+          disabled={!path}
+          className={running ? 'is-stop' : ''}
+          title={running ? t('sizes.roots.stopHint') : options.title}
+          onClick={() => {
+            if (!path) return;
+            if (running) sizes.cancel();
+            else void sizes.scan(path);
+          }}
+        >
+          {running ? `⏹ ${t('sizes.roots.stop')}` : label}
+        </button>
+        {options.onRemove && !running ? (
+          <button
+            type="button"
+            className="sizes-root__remove"
+            aria-label={t('sizes.roots.remove', { path })}
+            title={t('sizes.roots.remove', { path })}
+            onClick={options.onRemove}
+          >
+            ×
+          </button>
+        ) : null}
+      </span>
+    );
+  };
   const root = status?.rootPath ?? null;
   const crumbs = root && currentPath ? breadcrumbs(root, currentPath) : [];
-  const parentSize = Math.max(listing?.size ?? 1, 1);
+  const parentSize = Math.max(listing ? measureOf(listing) : 1, 1);
 
   const statusText = (() => {
     if (!status) return '';
@@ -103,13 +212,21 @@ export function SizesPanel({
         files: count(status.totalFiles),
         size: bytes(status.totalSize),
       });
-      const when = status.fromSnapshot
-        ? t('sizes.status.fromSnapshot')
-        : status.lastScanMs != null
+      // A tree from the last session or shown again after a root switch was not scanned
+      // just now: say how old it is.
+      const when =
+        status.scannedAt != null
+          ? t('sizes.status.scannedAgo', {
+              ago: formatAgo(status.scannedAt, Date.now(), i18n.language),
+            })
+          : '';
+      const took =
+        !status.fromSnapshot && status.lastScanMs != null && status.lastScanMs > 0
           ? t('sizes.status.scanTime', { seconds: (status.lastScanMs / 1000).toFixed(1) })
           : '';
       const live = status.pendingUpdates > 0 ? t('sizes.status.updating') : t('sizes.status.live');
-      return [base, when, live].filter(Boolean).join(' · ');
+      const stopped = status.partial ? t('sizes.status.partial') : '';
+      return [base, when, took, stopped, live].filter(Boolean).join(' · ');
     }
     return t('sizes.status.idle');
   })();
@@ -118,16 +235,20 @@ export function SizesPanel({
     <div className="sizes-panel">
       <div className="sizes-toolbar">
         <div className="sizes-roots" role="group" aria-label={t('sizes.roots.label')}>
-          <button
-            type="button"
-            disabled={scanning || !home}
-            onClick={() => home && void sizes.scan(home)}
-          >
-            {t('sizes.roots.home')}
-          </button>
-          <button type="button" disabled={scanning} onClick={() => void sizes.scan('/')}>
-            {t('sizes.roots.disk')}
-          </button>
+          {rootButton('home', t('sizes.roots.home'), home)}
+          {rootButton('disk', t('sizes.roots.disk'), '/')}
+          {cloudFolders.map((folder) =>
+            rootButton(folder.path, `☁ ${folder.name}`, folder.path, {
+              className: 'sizes-root-cloud',
+              title: `${folder.path}\n${t('sizes.roots.cloudHint')}`,
+            }),
+          )}
+          {customRoots.map((path) =>
+            rootButton(path, `📌 ${path.split('/').filter(Boolean).pop() ?? path}`, path, {
+              title: path,
+              onRemove: () => saveCustomRoots(customRoots.filter((root) => root !== path)),
+            }),
+          )}
           <form
             className="sizes-path-form"
             onSubmit={(event) => {
@@ -143,13 +264,21 @@ export function SizesPanel({
               onChange={(event) => setPathInput(event.target.value)}
               spellCheck={false}
             />
-            <button type="submit" disabled={scanning || !pathInput.trim()}>
+            <button type="submit" disabled={!pathInput.trim()}>
               {t('sizes.roots.scan')}
+            </button>
+            <button
+              type="button"
+              onClick={addCustomRoot}
+              disabled={!pathInput.trim() && !currentPath}
+              title={t('sizes.roots.addHint')}
+            >
+              {t('sizes.roots.add')}
             </button>
           </form>
         </div>
         <div className="sizes-modes" role="tablist" aria-label={t('sizes.modes.label')}>
-          {(['list', 'treemap', 'suggestions'] as const).map((key) => (
+          {(['list', 'treemap', 'columns', 'suggestions'] as const).map((key) => (
             <button
               key={key}
               type="button"
@@ -181,8 +310,9 @@ export function SizesPanel({
               {index > 0 ? <span className="sizes-crumb-sep">›</span> : null}
               <button
                 type="button"
-                className={crumb.path === currentPath ? 'is-current' : ''}
+                className={`sizes-crumb${crumb.path === currentPath ? ' is-current' : ''}`}
                 onClick={() => sizes.navigate(crumb.path)}
+                title={crumb.path}
               >
                 {index === 0 ? tildePath(crumb.label, home) : crumb.label}
               </button>
@@ -207,21 +337,60 @@ export function SizesPanel({
         ) : !listing ? (
           <div className="sizes-empty">{t('sizes.status.idle')}</div>
         ) : mode === 'list' ? (
-          <div className="sizes-table" role="table" aria-label={t('sizes.table.label')}>
+          <div
+            className={`sizes-table${showCloudSizes ? ' sizes-table--cloud' : ''}`}
+            role="table"
+            aria-label={t('sizes.table.label')}
+          >
+            {showCloudSizes ? (
+              <div className="sizes-measure" role="group" aria-label={t('sizes.measure.label')}>
+                <span>{t('sizes.measure.label')}</span>
+                {(['disk', 'cloud'] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={measure === key}
+                    className={measure === key ? 'is-active' : ''}
+                    onClick={() => setMeasure(key)}
+                  >
+                    {t(`sizes.measure.${key}`)}
+                  </button>
+                ))}
+                {listing && listing.cloudOnlyCount > 0 ? (
+                  <span className="sizes-muted" title={t('sizes.measure.cloudOnlyHint')}>
+                    ☁{' '}
+                    {t('sizes.measure.cloudOnly', {
+                      count: listing.cloudOnlyCount,
+                      formatted: count(listing.cloudOnlyCount),
+                    })}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             <div className="sizes-row sizes-row--header" role="row">
               <span role="columnheader">{t('sizes.table.name')}</span>
-              <span role="columnheader">{t('sizes.table.size')}</span>
+              <span role="columnheader">
+                {showCloudSizes ? t('sizes.measure.disk') : t('sizes.table.size')}
+              </span>
+              {showCloudSizes ? <span role="columnheader">{t('sizes.measure.cloud')}</span> : null}
               <span role="columnheader">{t('sizes.table.share')}</span>
               <span role="columnheader">{t('sizes.table.files')}</span>
             </div>
             {items.map((item) => {
-              const share = item.size / parentSize;
+              const share = measureOf(item) / parentSize;
               const selected = selectedPath === item.path && item.kind !== 'small';
+              const cloud =
+                item.kind === 'small'
+                  ? undefined
+                  : (listing?.cloud?.[item.path] ?? (item.cloudOnly ? 'online' : undefined));
               return (
                 <div
                   key={`${item.kind}:${item.path}:${item.name}`}
                   role="row"
-                  className={`sizes-row${selected ? ' is-selected' : ''} is-${item.kind}`}
+                  className={`sizes-row${selected ? ' is-selected' : ''} is-${item.kind}${
+                    cloud && fadeCloudItems ? ` is-cloud is-cloud-${cloud}` : ''
+                  }`}
+                  title={cloud ? t(`files.cloud.${cloud}`) : undefined}
                   onClick={() => setSelectedPath(item.path)}
                   onDoubleClick={() => open(item)}
                   onContextMenu={(event) => showMenu(event, item)}
@@ -232,16 +401,19 @@ export function SizesPanel({
                 >
                   <span role="cell" className="sizes-name">
                     <span aria-hidden="true">
-                      {item.kind === 'dir' ? '📁' : item.kind === 'file' ? '📄' : '🗂'}
+                      {item.cloudOnly
+                        ? '☁'
+                        : item.kind === 'dir'
+                          ? '📁'
+                          : item.kind === 'file'
+                            ? '📄'
+                            : '🗂'}
                     </span>
                     <span className="sizes-name__text">
                       {item.kind === 'small' ? smallLabel(item) : item.name}
                     </span>
-                    {item.unreadableCount > 0 ? (
-                      <span
-                        className="sizes-lock"
-                        title={t('sizes.unreadableItem', { count: item.unreadableCount })}
-                      >
+                    {item.unreadable ? (
+                      <span className="sizes-lock" title={t('sizes.unreadableSelf')}>
                         🔒
                       </span>
                     ) : null}
@@ -249,6 +421,11 @@ export function SizesPanel({
                   <span role="cell" className="sizes-num">
                     {bytes(item.size)}
                   </span>
+                  {showCloudSizes ? (
+                    <span role="cell" className="sizes-num">
+                      {item.cloudOnly ? '—' : bytes(item.logicalSize)}
+                    </span>
+                  ) : null}
                   <span role="cell" className="sizes-share">
                     <span className="sizes-bar">
                       <span
@@ -265,6 +442,17 @@ export function SizesPanel({
               );
             })}
           </div>
+        ) : mode === 'columns' && currentPath ? (
+          <SizeColumns
+            path={currentPath}
+            version={status?.version ?? 0}
+            selectedPath={selectedPath}
+            onSelect={setSelectedPath}
+            onOpenFolder={sizes.navigate}
+            onContextMenu={(event, node: ColumnNode) =>
+              showMenu(event, { kind: node.kind, path: node.path })
+            }
+          />
         ) : mode === 'treemap' ? (
           <SizeTreemap
             items={items}
@@ -292,7 +480,20 @@ export function SizesPanel({
             {t('sizes.actions.cancel')}
           </button>
         ) : null}
-        {status && status.unreadableCount > 0 ? (
+        {status && status.unreadableCount > 0 && fullDiskAccessGranted ? (
+          <button
+            type="button"
+            className="sizes-link sizes-unreadable-note"
+            onClick={() => setShowUnreadable(true)}
+          >
+            🔒{' '}
+            {t('sizes.unreadableProtected', {
+              count: status.unreadableCount,
+              formatted: count(status.unreadableCount),
+            })}
+          </button>
+        ) : null}
+        {status && status.unreadableCount > 0 && !fullDiskAccessGranted ? (
           <button type="button" className="sizes-link" onClick={onRequestFullDiskAccess}>
             🔒{' '}
             {t('sizes.unreadable', {
@@ -305,6 +506,12 @@ export function SizesPanel({
           <VolumeGauge volume={volume} trashSize={status?.trashSize ?? null} bytes={bytes} />
         ) : null}
       </div>
+      {showUnreadable ? (
+        <UnreadableFoldersDialog
+          onClose={() => setShowUnreadable(false)}
+          onReveal={(path) => void invoke('open_in_finder', { path })}
+        />
+      ) : null}
     </div>
   );
 }

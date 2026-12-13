@@ -159,4 +159,77 @@ describe('useDataLoader', () => {
 
     expect(iconUpdateUnlisten).toHaveBeenCalled();
   });
+
+  it('re-fetches loaded rows after a refresh key change while keeping the old data shown', async () => {
+    const slab = 7 as SlabIndex;
+    let folderSize = 100;
+    mockedInvoke.mockImplementation((command: string, payload?: unknown) => {
+      if (command !== 'get_nodes_info') return Promise.resolve(null);
+      const slabIndices = (payload as { results: SlabIndex[] }).results;
+      return Promise.resolve(
+        slabIndices.map((index) => ({
+          ...buildNodeInfo(index),
+          folderSize: { size: folderSize, stale: false, incomplete: false },
+        })),
+      );
+    });
+    const { result, rerender } = renderHook(
+      ({ refreshKey }: { refreshKey: string }) => useDataLoader([slab], 1, refreshKey),
+      { initialProps: { refreshKey: 'a' } },
+    );
+    await act(async () => {
+      await result.current.ensureRangeLoaded(0, 0);
+    });
+    await waitFor(() => expect(result.current.cache.get(slab)?.folderSize?.size).toBe(100));
+
+    // Same key: cached rows are not requested again.
+    const callsBefore = mockedInvoke.mock.calls.length;
+    await act(async () => {
+      await result.current.ensureRangeLoaded(0, 0);
+    });
+    expect(mockedInvoke.mock.calls.length).toBe(callsBefore);
+
+    folderSize = 200;
+    rerender({ refreshKey: 'b' });
+    expect(result.current.cache.get(slab)?.folderSize?.size).toBe(100);
+    await act(async () => {
+      await result.current.ensureRangeLoaded(0, 0);
+    });
+    await waitFor(() => expect(result.current.cache.get(slab)?.folderSize?.size).toBe(200));
+  });
+
+  it('releases failed requests so visible rows can be fetched again', async () => {
+    const id = 10 as SlabIndex;
+    const { result } = renderDataLoader({ results: [id], version: 1 });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockedInvoke.mockRejectedValueOnce(new Error('offline'));
+    try {
+      await act(async () => result.current.ensureRangeLoaded(0, 0));
+      await act(async () => result.current.ensureRangeLoaded(0, 0));
+      expect(result.current.cache.get(id)?.path).toBe('/tmp/file-10');
+      expect(mockedInvoke).toHaveBeenCalledTimes(2);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('keeps an in-flight marker when a stale request for the same ID finishes', async () => {
+    const id = 11 as SlabIndex;
+    const old = createDeferred<BuiltNodeInfo[]>();
+    const fresh = createDeferred<BuiltNodeInfo[]>();
+    mockedInvoke.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+    const { result, rerender } = renderDataLoader({ results: [id], version: 1 });
+    const first = result.current.ensureRangeLoaded(0, 0);
+    rerender({ results: [id], version: 2 });
+    const second = result.current.ensureRangeLoaded(0, 0);
+    old.resolve([buildNodeInfo(id)]);
+    await first;
+    await act(async () => result.current.ensureRangeLoaded(0, 0));
+    expect(mockedInvoke).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      fresh.resolve([{ ...buildNodeInfo(id), path: '/new' }]);
+      await second;
+    });
+    expect(result.current.cache.get(id)?.path).toBe('/new');
+  });
 });

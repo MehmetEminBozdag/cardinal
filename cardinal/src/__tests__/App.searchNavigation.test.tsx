@@ -230,6 +230,10 @@ vi.mock('../hooks/useSearchHistory', () => ({
   }),
 }));
 
+vi.mock('../hooks/useFolderSizes', () => ({
+  useFolderSizes: () => ({ status: null, home: null }),
+}));
+
 vi.mock('../hooks/useFullDiskAccessPermission', () => ({
   useFullDiskAccessPermission: () => ({
     status: 'granted',

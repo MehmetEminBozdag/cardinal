@@ -1,11 +1,14 @@
 import React, { memo, useCallback, DragEvent, useRef } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { MiddleEllipsisHighlight } from './MiddleEllipsisHighlight';
-import { formatKB, formatTimestamp } from '../utils/format';
+import { formatTimestamp } from '../utils/format';
 import type { SearchResultItem } from '../types/search';
 import { startNativeFileDrag } from '../utils/drag';
 import { splitPath } from '../utils/path';
 import { hasModifierKey } from '../utils/keyboard';
+import { formatBytes } from '../utils/folderSize';
+import { useTranslation } from 'react-i18next';
+import { useUserSettings } from '../utils/userSettings';
 
 type FileRowProps = {
   item: SearchResultItem;
@@ -49,8 +52,29 @@ export const FileRow = memo(function FileRow({
   const metadata = item.metadata;
   const mtimeSec = metadata?.mtime ?? item.mtime;
   const ctimeSec = metadata?.ctime ?? item.ctime;
+  const { t, i18n } = useTranslation();
+  // formatBytes reads the unit setting itself; subscribing to it re-renders rows on change.
+  const { folderSizesInSearch, fadeCloudItems, sizeUnits } = useUserSettings();
+  void sizeUnits;
   const sizeBytes = metadata?.size ?? item.size;
-  const sizeText = metadata?.type !== 1 ? formatKB(sizeBytes) : null;
+  const isDirectory = metadata?.type === 1;
+  const folderSize = isDirectory && folderSizesInSearch ? item.folderSize : undefined;
+  const sizeText = isDirectory
+    ? folderSize
+      ? formatBytes(folderSize.size, i18n.language)
+      : null
+    : sizeBytes == null || !Number.isFinite(sizeBytes)
+      ? null
+      : formatBytes(sizeBytes, i18n.language);
+  const sizeTitle = folderSize
+    ? [
+        folderSize.stale ? t('files.folderSize.stale') : t('files.folderSize.fresh'),
+        folderSize.incomplete ? t('files.folderSize.incomplete') : null,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : undefined;
+  const cloudHint = item.cloud ? t(`files.cloud.${item.cloud}`) : null;
   const mtimeText = formatTimestamp(mtimeSec);
   const ctimeText = formatTimestamp(ctimeSec);
 
@@ -130,6 +154,7 @@ export const FileRow = memo(function FileRow({
     'columns',
     rowIndex % 2 === 0 ? 'row-even' : 'row-odd',
     isSelected ? 'row-selected' : '',
+    item.cloud && fadeCloudItems ? `row-cloud row-cloud-${item.cloud}` : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -143,12 +168,12 @@ export const FileRow = memo(function FileRow({
       onMouseDown={handleMouseDown}
       onMouseUp={handleMouseUp}
       onDoubleClick={handleDoubleClick}
-      draggable={true}
-      onDragStart={handleDragStart}
       aria-selected={isSelected}
-      title={path}
+      title={cloudHint ? `${path}\n${cloudHint}` : path}
     >
-      <div className="filename-column">
+      {/* Like Finder's list view: dragging the name/icon moves files out of the app, while a
+          drag that starts on the other columns draws a selection rectangle. */}
+      <div className="filename-column" draggable={true} onDragStart={handleDragStart}>
         {item.icon ? (
           <img src={item.icon} alt="icon" className="file-icon" />
         ) : (
@@ -165,7 +190,14 @@ export const FileRow = memo(function FileRow({
       <span className="path-text" title={directoryPath}>
         {directoryPath}
       </span>
-      <span className={`size-text ${!sizeText ? 'muted' : ''}`}>{sizeText || '—'}</span>
+      <span className={`size-text ${!sizeText ? 'muted' : ''}`} title={sizeTitle}>
+        {folderSize?.stale ? (
+          <span className="size-stale" aria-label={t('files.folderSize.stale')}>
+            ⏳{' '}
+          </span>
+        ) : null}
+        {sizeText || '—'}
+      </span>
       <span className={`mtime-text ${!mtimeText ? 'muted' : ''}`}>{mtimeText || '—'}</span>
       <span className={`ctime-text ${!ctimeText ? 'muted' : ''}`}>{ctimeText || '—'}</span>
     </div>

@@ -1,10 +1,25 @@
 # Cardinal fork farkları ve entegrasyon rehberi
 
-Güncelleme tarihi: **27 Kasım 2026**. Upstream `master` ve PR #228 yeniden kontrol edildi: taban hâlâ `4c50734f9a09d88110f96652b43634b412f79449`, PR açık ve birleştirilmemiş. Aşağıdaki 20 Kasım kayıtları tarihseldir; güncel eklemeler bu bölümde açıklanır.
+## 14 Aralık 2026 yayını
+
+[Güncel Apple Silicon paketi · v0.1.24-fork.3](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) · [Sürüm notları](release-notes/0.1.24-fork.3.md#tr-tr)
+
+- macOS’ta tarama ve indeksleme hızlandı. Büyük sonuç listelerini boyuta, değiştirilme veya oluşturulma tarihine göre daha hızlı sıralayabilirsiniz.
+- Arama sonuçları otomatik yenilenebilir ve ölçülen klasör boyutlarını gösterebilir. Boyut birimlerini ve tarama sıklığını Tercihler’den ayarlayabilirsiniz.
+- Klasör boyutlarını sütunlarda inceleyebilir, okunamayan klasörleri görebilir ve diskte kaplanan alanla buluttaki veri miktarını karşılaştırabilirsiniz.
+- İlk tarama ve yeniden tarama boyut ve tarihleri birlikte okur. macOS toplu dizin okumasını desteklemeyen konumlarda standart tarama devam eder. Ölçülmüş boyutlar gösterildiğinde klasör sıralaması bu değerleri kullanır.
+- Boyut görünümü dışındaki elle yenileme ve isteğe bağlı günlük bakım, önceki sürümün arka plan tarama kuralına eklenmiştir. Mac en az beş dakika boştayken ve ölçüm en az bir günlükse günlük yenileme yapılabilir.
+- Yerel dosyalarla bulut dosyaları birlikte seçildiğinde onay penceresi iki grubu ayrı gösterir. Kalıcı silme geri alınamaz. İndirilen kopyayı kaldırma ayrı bir işlemdir.
+- GitHub paketindeki uygulama ad-hoc imzalıdır. Apple noter onayı yoktur. Yerel sertifikayla derleme aşağıda açıklanmıştır. Uygulamanın kendi sürümü `0.1.24` olarak kalır.
+- Önceki tarihli doğrulama ve dal bilgileri o tarihteki durumu anlatır.
+
+## 27 Kasım 2026 kontrolü
+
+Upstream `master` ve PR #228 yeniden kontrol edildi: taban hâlâ `4c50734f9a09d88110f96652b43634b412f79449`, PR açık ve birleştirilmemiş. Aşağıdaki 20 Kasım kayıtları tarihseldir; güncel eklemeler bu bölümde açıklanır.
 
 ## 27 Kasım eklemeleri ve yayın
 
-Güncel yayın [v0.1.24-fork.2](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.2), kaynak dalı `public/cardinal-enhancements`. Paket Apple Silicon içindir; uygulama içindeki sürüm numarası `0.1.24` olarak kalır. DMG daha önce derlenip kurulan pakettir; sonraki commitler test ve belge içerir, üretim kaynaklarını değiştirmez.
+Önceki yayın [v0.1.24-fork.2](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.2), kaynak dalı `public/cardinal-enhancements`. Paket Apple Silicon içindir; uygulama içindeki sürüm numarası `0.1.24` olarak kalır. DMG daha önce derlenip kurulan pakettir; sonraki commitler test ve belge içerir, üretim kaynaklarını değiştirmez.
 
 EminSet'in `feature/app-uninstall` dalındaki [`a4658a1`](https://github.com/EminSet/cardinal/commit/a4658a17ffabd708dda08508aee93789f3aeaa30) commitine kadarki çalışma alınmıştır; bu dal klasör boyutu eklemelerini de içerir. 27 Kasım kontrolünde ilgili dalın ucu aynı committir.
 
@@ -140,7 +155,7 @@ Eklenen UI anahtarları `cardinal/src/i18n/resources/` içindeki 15 dilde bulunu
 
 Önemli localStorage anahtarları: `cardinal.workspace.savedSearches`, `cardinal.workspace.favorites`, `cardinal.workspace.toolbarVisible`, `cardinal.watchRoot`, `cardinal.ignorePaths`, `cardinal.includePaths`, `cardinal.sortThreshold`, `cardinal.search.directoryScopeOpen`. Bunların taşınması uygulama kimliğini değiştirmekten bağımsız bir veri geçişidir.
 
-Mevcut ürün adı `Cardinal`, bundle identifier `com.cardinal.one`, native sürüm `0.1.24`; frontend `package.json` sürümü `0.1.0` olarak kalmıştır. Paket sürümünü frontend package sürümünden çıkarmayın. `menu.ts` güncelleme bağlantısı hâlâ upstream releases sayfasını açar; fork paketini oradan güncellediğinizi varsaymayın.
+Mevcut ürün adı `Cardinal`, bundle identifier `com.cardinal.one`, native sürüm `0.1.24`; frontend `package.json` sürümü `0.1.0` olarak kalmıştır. Paket sürümünü frontend package sürümünden çıkarmayın. `v0.1.24-fork.3` ile `menu.ts` güncelleme bağlantısı bu fork’un son yayınını açar.
 
 MIT lisansı [LICENSE](../LICENSE) dosyasında korunur. Orijinal telif/lisans bildirimlerini ürünle taşıyın; bağımlılık lisansları ayrıca gözden geçirilmelidir. Fork'un resmi upstream tarafından onaylandığını ima etmeyin.
 
@@ -183,6 +198,8 @@ cargo fmt --manifest-path cardinal/src-tauri/Cargo.toml --check
 `rust-toolchain.toml` mevcut kayıtta `nightly-2025-12-11` pinler. Kök AGENTS.md içindeki eski nightly örneği yerine bu dosyayı esas alın. `search-cache` gibi paylaşılan crate'leri değiştirirseniz ilgili crate testlerini ve workspace kontrollerini de çalıştırın.
 
 Paket üretimi için depo kökünden `cd cardinal && npm run tauri build`. Bu makinede release proc-macro yüklemesi `mis-aligned LINKEDIT string pool` hatası verirse doğrulanmış komut `CARGO_PROFILE_RELEASE_STRIP=none npm run tauri build` şeklindedir. Çıktılar `cardinal/src-tauri/target/release/bundle/macos/` ve `bundle/dmg/` altındadır. Kaynak Git dalı DMG'yi içermez; dağıtım paketi GitHub Release varlığı olarak yayımlanır. Yerel ad-hoc imza Apple notarization değildir; yeni paket kimliği/imzası Tam Disk Erişimi'nin yeniden verilmesini gerektirebilir.
+
+Bu Mac'te yerel derlemeler oturum anahtar zincirindeki kendinden imzalı "Cardinal Local Signing" kimliğiyle imzalanır: `APPLE_SIGNING_IDENTITY="Cardinal Local Signing" CARGO_PROFILE_RELEASE_STRIP=none npm run tauri build`. Ad-hoc imzada (`signingIdentity: "-"`) designated requirement içerik özetine (cdhash) bağlıdır ve her derleme Tam Disk Erişimi'ni sıfırlar; sertifikayla imzalanınca requirement sertifika köküne bağlanır ve izin derlemeler arasında korunur. `tauri.conf.json` bilerek `-` kalır (kimlik yalnız bu makinede var). Kimlik yoksa veya silinirse ortam değişkeni olmadan derlenir; Apple notarization yerine geçmez.
 
 20 Kasım devir kontrolünde frontend 40 dosya/332 test, TypeScript kontrolü ve Vite üretim build'i geçti. Rust standart paralel koşusunda bir test `BudgetExceeded` yerine `Cancelled` gördü: duplicate testleri ortak generation sayacını etkiliyor. Aynı test tek başına geçti; yukarıdaki sıralı komutla 57/57 geçti. Bu bilinen test izolasyonu sorunu giderilmiş sayılmıyor; bu nedenle yalnızca “tüm Rust testleri paralel geçti” denmemelidir.
 

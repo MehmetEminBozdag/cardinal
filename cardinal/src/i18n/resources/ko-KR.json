@@ -82,7 +82,22 @@
     "moveToTrash_other": "Trash에 {{count}} 항목 이동 ...",
     "confirmTrash_one": "선택된 항목을 Trash로 이동?",
     "confirmTrash_other": "{{count}} 항목을 Trash로 이동?",
-    "trashFailed": "아이템은 쓰레기로 이동할 수 없습니다."
+    "trashFailed": "아이템은 쓰레기로 이동할 수 없습니다.",
+    "confirmDelete_one": "선택한 항목을 즉시 삭제하겠습니까? 이 작업은 되돌릴 수 없습니다.",
+    "confirmDelete_other": "선택한 {{count}}개 항목을 즉시 삭제하겠습니까? 이 작업은 되돌릴 수 없습니다.",
+    "deleteFailed": "항목을 삭제할 수 없습니다.",
+    "openWith": "다음으로 열기",
+    "openWithDefault": "{{name}}(기본값)",
+    "removeDownload": "다운로드 제거(클라우드에 유지)",
+    "removeDownloadFailed_one": "로컬 사본을 제거할 수 없습니다.",
+    "removeDownloadFailed_other": "{{count}}개 항목의 로컬 사본을 제거할 수 없습니다.",
+    "trashCloud_one": "모든 곳에서 삭제(클라우드 휴지통으로)…",
+    "trashCloud_other": "{{count}}개 항목을 모든 곳에서 삭제(클라우드 휴지통으로)…",
+    "confirmTrashCloud_one": "선택한 클라우드 항목을 이 Mac과 클라우드에서 삭제하겠습니까? 서비스가 자체 휴지통에 보관하며(Google Drive: 30일) 복원할 수 있습니다.",
+    "confirmTrashCloud_other": "선택한 클라우드 항목 {{count}}개를 이 Mac과 클라우드에서 삭제하겠습니까? 서비스가 자체 휴지통에 보관하며(Google Drive: 30일) 복원할 수 있습니다.",
+    "confirmDeleteCloud_one": "선택한 클라우드 항목을 즉시 삭제하겠습니까? 클라우드에서도 삭제되며, 휴지통에 사본을 남기는지는 서비스에 따라 다릅니다.",
+    "confirmDeleteCloud_other": "선택한 클라우드 항목 {{count}}개를 즉시 삭제하겠습니까? 클라우드에서도 삭제되며, 휴지통에 사본을 남기는지는 서비스에 따라 다릅니다.",
+    "rescanFolder": "다시 스캔(하위 폴더 포함)"
   },
   "statusBar": {
     "tabs": {
@@ -113,7 +128,14 @@
     "resultsCount_other": "{{formatted}}개 결과",
     "duration": "{{value}}ms",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "결과 • 소요 시간"
+    "resultsTitle": "결과 • 소요 시간",
+    "folderSizes": {
+      "label": "폴더 크기:",
+      "hint": "마지막 전체 스캔 이후 경과 시간. Cardinal은 Mac이 유휴 상태일 때 하루에 한 번 다시 스캔합니다.",
+      "scanning": "스캔 중…",
+      "never": "아직 스캔 안 됨",
+      "refresh": "지금 다시 스캔"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +204,46 @@
     },
     "save": "저장",
     "reset": "기본값으로 복원",
-    "close": "닫기"
+    "close": "닫기",
+    "behavior": {
+      "title": "동작",
+      "liveSearchRefresh": {
+        "label": "검색 결과 실시간 업데이트",
+        "hint": "파일이 추가되거나 이름이 변경되거나 삭제되면 현재 검색을 다시 실행합니다."
+      },
+      "folderSizesInSearch": {
+        "label": "검색 결과에 폴더 크기 표시",
+        "hint": "‘크기’ 열에 측정한 폴더 크기를 표시합니다. ⏳는 측정 후 폴더가 변경되었음을 의미합니다."
+      },
+      "fadeCloudItems": {
+        "label": "클라우드 항목 흐리게 표시",
+        "hint": "이 Mac에 일부 또는 전부 다운로드되지 않은 클라우드 파일과 폴더를 흐리게 표시합니다."
+      },
+      "dailySizeRefresh": {
+        "label": "매일 폴더 크기 업데이트",
+        "hint": "하루에 한 번 Mac을 사용하지 않고 시스템 부하가 낮을 때 폴더 크기를 다시 스캔합니다."
+      },
+      "sizeScanFresh": {
+        "label": "최근 크기 스캔 결과 재사용",
+        "hint": "지정한 시간 내에 스캔한 폴더를 열면 다시 스캔하지 않습니다.",
+        "options": {
+          "0": "항상 스캔",
+          "15": "15분",
+          "60": "1시간",
+          "360": "6시간",
+          "1440": "1일"
+        }
+      },
+      "sizeUnits": {
+        "label": "크기 단위",
+        "hint": "10진법은 Finder와 같은 단위를 사용하고 2진법은 1024바이트를 기준으로 합니다.",
+        "decimal": "10진법(1 KB = 1000 B)",
+        "binary": "2진법(1 KiB = 1024 B)"
+      },
+      "defaultSizeView": {
+        "label": "‘크기’ 탭 기본 보기"
+      }
+    }
   },
   "language": {
     "label": "언어",
@@ -305,6 +366,12 @@
         "completed": "공격 {{count}} 항목",
         "failed": "{{count}} 항목 이동 실패"
       },
+      "delete": "즉시 삭제",
+      "deleteStates": {
+        "running": "{{count}}개 항목 삭제 중",
+        "completed": "{{count}}개 항목 삭제됨",
+        "failed": "{{count}}개 항목을 삭제하지 못함"
+      },
       "running": "(주)",
       "paused": "일시 정지",
       "pauseIndexing": "인덱싱 일시 정지",
@@ -327,7 +394,8 @@
         "sources": {
           "contextMenu": "휴지통으로 이동",
           "appUninstall": "앱 제거",
-          "orphans": "주인 없는 잔여물"
+          "orphans": "주인 없는 잔여물",
+          "permanentDelete": "즉시 삭제"
         }
       }
     }
@@ -337,21 +405,28 @@
     "smallFiles_other": "작은 파일 {{formatted}}개 (< 1 MB)",
     "unreadable_one": "폴더 {{formatted}}개를 읽을 수 없음 — 전체 디스크 접근 권한을 허용하세요",
     "unreadable_other": "폴더 {{formatted}}개를 읽을 수 없음 — 전체 디스크 접근 권한을 허용하세요",
-    "unreadableItem_one": "하위 폴더 {{count}}개를 읽을 수 없음",
-    "unreadableItem_other": "하위 폴더 {{count}}개를 읽을 수 없음",
+    "unreadableProtected_one": "보호된 폴더 {{formatted}}개를 읽을 수 없음",
+    "unreadableProtected_other": "보호된 폴더 {{formatted}}개를 읽을 수 없음",
     "breadcrumbs": "폴더 경로",
     "roots": {
       "label": "스캔 위치",
       "home": "홈 폴더",
       "disk": "전체 디스크",
       "pathPlaceholder": "스캔할 폴더 경로…",
-      "scan": "스캔"
+      "scan": "스캔",
+      "cloudHint": "클라우드 폴더를 스캔하면 다운로드되지 않은 폴더 목록도 가져옵니다(이름과 크기만, 내용은 아님). 이렇게 클라우드 크기를 알 수 있습니다.",
+      "stop": "중지",
+      "stopHint": "스캔 중지(지금까지 측정한 값은 유지)",
+      "remove": "목록에서 {{path}} 제거",
+      "add": "+ 추가",
+      "addHint": "입력한 경로(또는 표시된 폴더)를 홈과 전체 디스크 옆에 고정"
     },
     "modes": {
       "label": "보기",
       "list": "목록",
       "treemap": "트리맵",
-      "suggestions": "제안"
+      "suggestions": "제안",
+      "columns": "열"
     },
     "actions": {
       "up": "상위 폴더",
@@ -370,10 +445,11 @@
       "idle": "폴더 크기를 측정할 위치를 선택하세요.",
       "scanning": "{{path}} 스캔 중 — 파일 {{files}}개, {{size}}",
       "ready": "파일 {{files}}개 · {{size}}",
-      "fromSnapshot": "이전 세션에서 불러옴, 새로 고치는 중",
+      "scannedAgo": "{{ago}} 스캔함",
       "scanTime": "{{seconds}}초 만에 스캔",
       "live": "실시간",
-      "updating": "업데이트 중…"
+      "updating": "업데이트 중…",
+      "partial": "일찍 중지됨 — 일부 폴더는 이전 크기 표시"
     },
     "suggestions": {
       "empty": "50 MB가 넘는 알려진 캐시나 임시 폴더가 없습니다. 홈 폴더를 스캔하세요.",
@@ -497,6 +573,47 @@
       "trash": "휴지통: {{size}}",
       "hint": "현재 여유: {{now}}. Finder 값은 제거 가능한 공간도 포함합니다.",
       "trashHint": "휴지통으로 옮긴 항목은 휴지통을 비워야 공간이 확보됩니다."
+    },
+    "unreadableSelf": "이 폴더를 읽을 수 없음",
+    "unreadableDialog": {
+      "title": "읽을 수 없는 폴더",
+      "close": "닫기",
+      "intro": "크기 스캔은 이 폴더들을 건너뛰므로 내용이 계산되지 않습니다. 경로를 클릭하면 Finder에서 보여 줍니다.",
+      "loading": "불러오는 중…",
+      "truncated": "{{total}}개 중 {{shown}}개 폴더 표시 중.",
+      "reveal": "Finder에서 보기",
+      "reasons": {
+        "permission": {
+          "title": "소유자 전용",
+          "why": "이 폴더는 소유자(보통 시스템 관리 계정인 root)만 열 수 있습니다. 전체 디스크 접근 권한은 소유자를 바꾸지 않으므로 어떤 앱 권한으로도 열리지 않습니다."
+        },
+        "protected": {
+          "title": "macOS에서 보호",
+          "why": "시스템 무결성 보호 또는 macOS 개인정보 보호 규칙이 전체 디스크 접근 권한이 있어도 이 폴더를 막습니다."
+        },
+        "missing": {
+          "title": "더 이상 없음",
+          "why": "스캔 이후 이 폴더들이 삭제되었거나 이름이 바뀌었습니다."
+        },
+        "other": {
+          "title": "기타 오류",
+          "why": "다른 이유로 읽기에 실패했습니다(예: 연결이 끊긴 디스크)."
+        }
+      }
+    },
+    "measure": {
+      "label": "정렬 기준",
+      "disk": "디스크",
+      "cloud": "클라우드",
+      "cloudOnly_one": "다운로드되지 않은 클라우드 폴더 {{formatted}}개",
+      "cloudOnly_other": "다운로드되지 않은 클라우드 폴더 {{formatted}}개",
+      "cloudOnlyHint": "내용은 계산되지 않았습니다. 포함하려면 위 버튼으로 클라우드 폴더를 스캔하세요."
+    },
+    "columns": {
+      "label": "크기순 폴더를 열 단위로",
+      "hint": "스크롤: 확대/축소 · Shift+스크롤: 좌우 이동 · 가운데 버튼: 드래그 · 이중 클릭: 열기",
+      "items_one": "{{count}}개 항목",
+      "items_other": "{{count}}개 항목"
     }
   },
   "apps": {
@@ -576,6 +693,18 @@
   "dialog": {
     "cancel": "취소",
     "moveToTrash": "휴지통으로 이동",
+    "deleteImmediately": "즉시 삭제",
     "ok": "확인"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "마지막 크기 스캔 기준 폴더 크기",
+      "stale": "마지막 스캔 이후 폴더가 변경되어 크기가 최신이 아닐 수 있습니다",
+      "incomplete": "일부 하위 폴더를 읽을 수 없어 실제 크기는 더 클 수 있습니다"
+    },
+    "cloud": {
+      "online": "클라우드에만 있음: 이 Mac의 공간을 거의 차지하지 않음",
+      "partial": "클라우드 항목: 이 Mac에서 차지하는 공간은 다운로드된 양에 따라 다름"
+    }
   }
 }

@@ -1,4 +1,10 @@
-> **Community fork:** the default branch `public/cardinal-enhancements` contains all fork enhancements, including EminSet contributions and the 15-second background size-scan grace in `v0.1.24-fork.2`. Homebrew and upstream downloads below install original Cardinal. See the [latest fork release](https://github.com/MehmetEminBozdag/cardinal/releases/latest), [fork README](../../README.md) and [integration guide (Turkish)](../../docs/FORK-INTEGRATION.tr-TR.md) for fork packages, differences, and source selection.
+> **[Cardinal v0.1.24-fork.3](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) · Apple Silicon** · [릴리스 노트](../../docs/release-notes/0.1.24-fork.3.md#ko-kr) · [README](../../README.md)
+>
+> - macOS에서 스캔과 색인 생성이 빨라졌습니다. 검색 결과가 많아도 크기, 수정 날짜 또는 생성 날짜를 기준으로 더 빠르게 정렬할 수 있습니다.
+> - 검색 결과를 자동으로 업데이트하고 측정한 폴더 크기를 표시할 수 있습니다. 환경설정에서 크기 단위와 스캔 방식을 선택하세요.
+> - 열 보기에서 폴더 크기를 확인할 수 있습니다. 읽을 수 없는 폴더를 살펴보고 로컬 디스크와 클라우드의 사용량을 구분해 확인하세요.
+>
+> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) → MehmetEminBozdag/cardinal
 
 <div align="center">
   <img src="../../cardinal/mac-icon_1024x1024.png" alt="Cardinal 아이콘" width="120" height="120">

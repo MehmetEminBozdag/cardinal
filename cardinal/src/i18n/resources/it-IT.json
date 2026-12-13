@@ -78,11 +78,33 @@
     "copyPath": "Copia percorso",
     "copyPaths": "Copia percorsi",
     "resetColumnWidths": "Reimposta larghezze colonne",
-    "moveToTrash_one": "Muovetevi nel cestino...",
-    "moveToTrash_other": "Spostare {{count}} Articoli per...",
-    "confirmTrash_one": "Spostare l'elemento selezionato per Cestino?",
-    "confirmTrash_other": "Spostare {{count}} elementi selezionati per Cestino?",
-    "trashFailed": "L'articolo non potrebbe essere spostato in cestino."
+    "moveToTrash_one": "Sposta nel Cestino…",
+    "moveToTrash_many": "Sposta {{count}} elementi nel Cestino…",
+    "moveToTrash_other": "Sposta {{count}} elementi nel Cestino…",
+    "confirmTrash_one": "Spostare l’elemento selezionato nel Cestino?",
+    "confirmTrash_many": "Spostare {{count}} elementi selezionati nel Cestino?",
+    "confirmTrash_other": "Spostare {{count}} elementi selezionati nel Cestino?",
+    "trashFailed": "Impossibile spostare l’elemento nel Cestino.",
+    "confirmDelete_one": "Eliminare subito l’elemento selezionato? L’operazione non può essere annullata.",
+    "confirmDelete_many": "Eliminare subito {{count}} elementi selezionati? L’operazione non può essere annullata.",
+    "confirmDelete_other": "Eliminare subito {{count}} elementi selezionati? L’operazione non può essere annullata.",
+    "deleteFailed": "Impossibile eliminare l’elemento.",
+    "openWith": "Apri con",
+    "openWithDefault": "{{name}} (predefinita)",
+    "removeDownload": "Rimuovi download (mantieni nel cloud)",
+    "removeDownloadFailed_one": "Impossibile rimuovere la copia locale.",
+    "removeDownloadFailed_many": "Impossibile rimuovere le copie locali di {{count}} elementi.",
+    "removeDownloadFailed_other": "Impossibile rimuovere le copie locali di {{count}} elementi.",
+    "trashCloud_one": "Elimina ovunque (nel cestino del cloud)…",
+    "trashCloud_many": "Elimina {{count}} elementi ovunque (nel cestino del cloud)…",
+    "trashCloud_other": "Elimina {{count}} elementi ovunque (nel cestino del cloud)…",
+    "confirmTrashCloud_one": "Eliminare l’elemento cloud da questo Mac e dal cloud? Il servizio lo conserva nel suo cestino (Google Drive: 30 giorni), da cui può essere ripristinato.",
+    "confirmTrashCloud_many": "Eliminare {{count}} elementi cloud da questo Mac e dal cloud? Il servizio li conserva nel suo cestino (Google Drive: 30 giorni), da cui possono essere ripristinati.",
+    "confirmTrashCloud_other": "Eliminare {{count}} elementi cloud da questo Mac e dal cloud? Il servizio li conserva nel suo cestino (Google Drive: 30 giorni), da cui possono essere ripristinati.",
+    "confirmDeleteCloud_one": "Eliminare subito l’elemento cloud? Viene eliminato anche dal cloud; se il servizio ne conserva una copia nel cestino dipende dal servizio.",
+    "confirmDeleteCloud_many": "Eliminare subito {{count}} elementi cloud? Vengono eliminati anche dal cloud; se il servizio ne conserva una copia nel cestino dipende dal servizio.",
+    "confirmDeleteCloud_other": "Eliminare subito {{count}} elementi cloud? Vengono eliminati anche dal cloud; se il servizio ne conserva una copia nel cestino dipende dal servizio.",
+    "rescanFolder": "Riesegui scansione (sottocartelle incluse)"
   },
   "statusBar": {
     "tabs": {
@@ -110,10 +132,18 @@
     "searchLabel": "Ricerca:",
     "resultsUnavailable": "—",
     "resultsCount_one": "{{formatted}} risultato",
+    "resultsCount_many": "{{formatted}} risultati",
     "resultsCount_other": "{{formatted}} risultati",
     "duration": "{{value}} ms",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "Risultati • Durata"
+    "resultsTitle": "Risultati • Durata",
+    "folderSizes": {
+      "label": "Dimensioni cartelle:",
+      "hint": "Tempo dall’ultima scansione completa. Cardinal riesegue la scansione una volta al giorno quando il Mac è inattivo.",
+      "scanning": "scansione…",
+      "never": "non ancora scansionato",
+      "refresh": "Riesegui la scansione ora"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +212,46 @@
     },
     "save": "Salva",
     "reset": "Ripristina valori predefiniti",
-    "close": "Chiudi"
+    "close": "Chiudi",
+    "behavior": {
+      "title": "Comportamento",
+      "liveSearchRefresh": {
+        "label": "Aggiorna i risultati in tempo reale",
+        "hint": "Ripete la ricerca in corso quando vengono aggiunti, rinominati o rimossi dei file."
+      },
+      "folderSizesInSearch": {
+        "label": "Dimensioni delle cartelle nella ricerca",
+        "hint": "Mostra le dimensioni misurate delle cartelle nella colonna “Dimensione” (⏳ = cartella modificata dopo la misurazione)."
+      },
+      "fadeCloudItems": {
+        "label": "Attenua gli elementi nel cloud",
+        "hint": "Mostra in grigio i file e le cartelle nel cloud che non sono stati scaricati completamente su questo Mac."
+      },
+      "dailySizeRefresh": {
+        "label": "Aggiorna ogni giorno le dimensioni delle cartelle",
+        "hint": "Ricalcola le dimensioni delle cartelle una volta al giorno quando il Mac è inattivo e il carico di lavoro è basso."
+      },
+      "sizeScanFresh": {
+        "label": "Riutilizza le scansioni recenti",
+        "hint": "Se una cartella è già stata analizzata in questo intervallo, la scansione non viene ripetuta all’apertura.",
+        "options": {
+          "0": "Esegui sempre la scansione",
+          "15": "15 minuti",
+          "60": "1 ora",
+          "360": "6 ore",
+          "1440": "1 giorno"
+        }
+      },
+      "sizeUnits": {
+        "label": "Unità di misura",
+        "hint": "Il Finder usa unità decimali. Le unità binarie si basano su multipli di 1024 byte.",
+        "decimal": "Decimale (1 KB = 1000 B)",
+        "binary": "Binario (1 KiB = 1024 B)"
+      },
+      "defaultSizeView": {
+        "label": "Vista iniziale del pannello “Dimensioni”"
+      }
+    }
   },
   "language": {
     "label": "Lingua",
@@ -305,6 +374,12 @@
         "completed": "Spostato {{count}} articoli",
         "failed": "Non spostato {{count}} articoli"
       },
+      "delete": "Elimina immediatamente",
+      "deleteStates": {
+        "running": "Eliminazione di {{count}} elementi",
+        "completed": "{{count}} elementi eliminati",
+        "failed": "Impossibile eliminare {{count}} elementi"
+      },
       "running": "Correre",
       "paused": "In pausa",
       "pauseIndexing": "Sospendi indicizzazione",
@@ -318,40 +393,54 @@
         "empty": "Nessuna operazione del Cestino registrata.",
         "reveal": "Mostra file di log nel Finder",
         "items_one": "{{count}} elemento",
+        "items_many": "{{count}} elementi",
         "items_other": "{{count}} elementi",
         "failed_one": "{{count}} non riuscito",
+        "failed_many": "{{count}} non riusciti",
         "failed_other": "{{count}} non riusciti",
         "toTrash": "nel Cestino come «{{name}}»",
         "receipts_one": "{{count}} ricevuta di installazione rimossa",
+        "receipts_many": "{{count}} ricevute di installazione rimosse",
         "receipts_other": "{{count}} ricevute di installazione rimosse",
         "sources": {
           "contextMenu": "Spostamento nel Cestino",
           "appUninstall": "Disinstallazione app",
-          "orphans": "Residui orfani"
+          "orphans": "Residui orfani",
+          "permanentDelete": "Elimina immediatamente"
         }
       }
     }
   },
   "sizes": {
     "smallFiles_one": "{{formatted}} file piccolo (< 1 MB)",
+    "smallFiles_many": "{{formatted}} file piccoli (< 1 MB)",
     "smallFiles_other": "{{formatted}} file piccoli (< 1 MB)",
     "unreadable_one": "{{formatted}} cartella non leggibile: concedi l'accesso completo al disco",
+    "unreadable_many": "{{formatted}} cartelle non leggibili: concedi l'accesso completo al disco",
     "unreadable_other": "{{formatted}} cartelle non leggibili: concedi l'accesso completo al disco",
-    "unreadableItem_one": "{{count}} sottocartella non leggibile",
-    "unreadableItem_other": "{{count}} sottocartelle non leggibili",
+    "unreadableProtected_one": "Impossibile leggere {{formatted}} cartella protetta",
+    "unreadableProtected_many": "Impossibile leggere {{formatted}} cartelle protette",
+    "unreadableProtected_other": "Impossibile leggere {{formatted}} cartelle protette",
     "breadcrumbs": "Percorso cartella",
     "roots": {
       "label": "Posizione da analizzare",
       "home": "Cartella Inizio",
       "disk": "Intero disco",
       "pathPlaceholder": "Percorso della cartella da analizzare…",
-      "scan": "Analizza"
+      "scan": "Analizza",
+      "cloudHint": "La scansione di una cartella cloud elenca anche le cartelle non scaricate (nomi e dimensioni, non i contenuti) per conoscerne la dimensione nel cloud.",
+      "stop": "Interrompi",
+      "stopHint": "Interrompi questa scansione; quanto misurato viene mantenuto",
+      "remove": "Rimuovi {{path}} dall’elenco",
+      "add": "+ Aggiungi",
+      "addHint": "Fissa il percorso digitato (o la cartella mostrata) accanto a Home e Intero disco"
     },
     "modes": {
       "label": "Vista",
       "list": "Elenco",
       "treemap": "Treemap",
-      "suggestions": "Suggerimenti"
+      "suggestions": "Suggerimenti",
+      "columns": "Colonne"
     },
     "actions": {
       "up": "Cartella superiore",
@@ -370,10 +459,11 @@
       "idle": "Scegli una posizione per misurare le dimensioni delle cartelle.",
       "scanning": "Analisi di {{path}}: {{files}} file, {{size}}",
       "ready": "{{files}} file · {{size}}",
-      "fromSnapshot": "dalla sessione precedente, aggiornamento",
+      "scannedAgo": "analizzato {{ago}}",
       "scanTime": "analizzato in {{seconds}} s",
       "live": "in tempo reale",
-      "updating": "aggiornamento…"
+      "updating": "aggiornamento…",
+      "partial": "interrotta prima — alcune cartelle mostrano dimensioni precedenti"
     },
     "suggestions": {
       "empty": "Nessuna cache o cartella temporanea nota oltre 50 MB. Analizza la cartella Inizio.",
@@ -497,11 +587,55 @@
       "trash": "Cestino: {{size}}",
       "hint": "Libero ora: {{now}}. Il valore del Finder include lo spazio eliminabile.",
       "trashHint": "Gli elementi nel Cestino liberano spazio solo dopo averlo svuotato."
+    },
+    "unreadableSelf": "Impossibile leggere questa cartella",
+    "unreadableDialog": {
+      "title": "Cartelle non leggibili",
+      "close": "Chiudi",
+      "intro": "La scansione delle dimensioni salta queste cartelle; il loro contenuto non viene contato. Fai clic su un percorso per mostrarlo nel Finder.",
+      "loading": "Caricamento…",
+      "truncated": "Mostrate {{shown}} di {{total}} cartelle.",
+      "reveal": "Mostra nel Finder",
+      "reasons": {
+        "permission": {
+          "title": "Solo il proprietario",
+          "why": "Solo il proprietario (di solito root, l’account di amministrazione di sistema) può aprire queste cartelle. L’accesso completo al disco non cambia il proprietario; nessun permesso le apre."
+        },
+        "protected": {
+          "title": "Protette da macOS",
+          "why": "La Protezione dell’integrità del sistema o le regole sulla privacy di macOS bloccano queste cartelle anche con l’accesso completo al disco."
+        },
+        "missing": {
+          "title": "Non esistono più",
+          "why": "Queste cartelle sono state rimosse o rinominate dopo la scansione."
+        },
+        "other": {
+          "title": "Altri errori",
+          "why": "La lettura non è riuscita per un altro motivo (ad esempio un disco scollegato)."
+        }
+      }
+    },
+    "measure": {
+      "label": "Ordina per",
+      "disk": "Su disco",
+      "cloud": "Nel cloud",
+      "cloudOnly_one": "{{formatted}} cartella cloud non scaricata",
+      "cloudOnly_many": "{{formatted}} cartelle cloud non scaricate",
+      "cloudOnly_other": "{{formatted}} cartelle cloud non scaricate",
+      "cloudOnlyHint": "Il loro contenuto non viene contato. Scansiona la cartella cloud con i pulsanti in alto per includerlo."
+    },
+    "columns": {
+      "label": "Cartelle per dimensione, colonna per colonna",
+      "hint": "Scorri: zoom · Maiusc+scorri: laterale · tasto centrale: trascina · doppio clic: apri",
+      "items_one": "{{count}} elemento",
+      "items_many": "{{count}} elementi",
+      "items_other": "{{count}} elementi"
     }
   },
   "apps": {
     "listLabel": "App installate",
     "count_one": "{{formatted}} app",
+    "count_many": "{{formatted}} app",
     "count_other": "{{formatted}} app",
     "loading": "Elenco delle app…",
     "running": "aperta",
@@ -534,17 +668,22 @@
     "reveal": "Mostra nel Finder",
     "receiptsTitle": "Ricevute di installazione (rimosse dopo la disinstallazione)",
     "selected_one": "{{count}} elemento ({{leftovers}} residui) · {{size}}",
+    "selected_many": "{{count}} elementi ({{leftovers}} residui) · {{size}}",
     "selected_other": "{{count}} elementi ({{leftovers}} residui) · {{size}}",
     "adminCount_one": "{{count}} richiede i privilegi di amministratore",
+    "adminCount_many": "{{count}} richiedono i privilegi di amministratore",
     "adminCount_other": "{{count}} richiedono i privilegi di amministratore",
     "removing": "Spostamento nel Cestino…",
     "remove": "Sposta nel Cestino ({{size}})",
     "confirm": {
       "title_one": "Rimuovere {{name}}? {{count}} elemento ({{size}}) verrà spostato nel Cestino.",
+      "title_many": "Rimuovere {{name}}? {{count}} elementi ({{size}}) verranno spostati nel Cestino.",
       "title_other": "Rimuovere {{name}}? {{count}} elementi ({{size}}) verranno spostati nel Cestino.",
       "more_one": "…e {{count}} altro",
+      "more_many": "…e altri {{count}}",
       "more_other": "…e altri {{count}}",
       "admin_one": "{{count}} elemento richiede i privilegi di amministratore; macOS chiederà la password.",
+      "admin_many": "{{count}} elementi richiedono i privilegi di amministratore; macOS chiederà la password.",
       "admin_other": "{{count}} elementi richiedono i privilegi di amministratore; macOS chiederà la password.",
       "trashNote": "Nulla viene eliminato definitivamente; svuota il Cestino per liberare spazio."
     },
@@ -553,8 +692,10 @@
     },
     "report": {
       "moved_one": "{{count}} elemento spostato nel Cestino.",
+      "moved_many": "{{count}} elementi spostati nel Cestino.",
       "moved_other": "{{count}} elementi spostati nel Cestino.",
       "receipts_one": "{{count}} ricevuta di installazione rimossa.",
+      "receipts_many": "{{count}} ricevute di installazione rimosse.",
       "receipts_other": "{{count}} ricevute di installazione rimosse.",
       "adminCancelled": "Accesso amministratore annullato; gli elementi che lo richiedevano sono rimasti al loro posto.",
       "emptyTrash": "Svuota il Cestino per liberare spazio."
@@ -562,20 +703,35 @@
     "orphans": {
       "title": "Residui orfani",
       "subtitle_one": "{{count}} app disinstallata",
+      "subtitle_many": "{{count}} app disinstallate",
       "subtitle_other": "{{count}} app disinstallate",
       "scanning": "Ricerca dei residui di app rimosse…",
       "empty": "Nessun residuo di app disinstallate trovato.",
       "note": "Sembrano appartenere ad app non più installate. Nulla è preselezionato: controlla ogni elemento (↗ lo mostra nel Finder) e seleziona solo ciò che riconosci.",
       "selectGroup": "Seleziona gruppo",
       "selected_one": "{{count}} elemento · {{size}}",
+      "selected_many": "{{count}} elementi · {{size}}",
       "selected_other": "{{count}} elementi · {{size}}",
       "confirmTitle_one": "Spostare {{count}} residuo ({{size}}) di app disinstallate nel Cestino?",
+      "confirmTitle_many": "Spostare {{count}} residui ({{size}}) di app disinstallate nel Cestino?",
       "confirmTitle_other": "Spostare {{count}} residui ({{size}}) di app disinstallate nel Cestino?"
     }
   },
   "dialog": {
     "cancel": "Annulla",
     "moveToTrash": "Sposta nel Cestino",
+    "deleteImmediately": "Elimina immediatamente",
     "ok": "OK"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "Dimensione della cartella dall’ultima scansione",
+      "stale": "La cartella è cambiata dall’ultima scansione; la dimensione potrebbe non essere aggiornata",
+      "incomplete": "Alcune cartelle interne non sono leggibili; la dimensione reale può essere maggiore"
+    },
+    "cloud": {
+      "online": "Solo nel cloud: occupa pochissimo spazio su questo Mac",
+      "partial": "Elemento cloud: lo spazio occupato dipende da ciò che è scaricato"
+    }
   }
 }

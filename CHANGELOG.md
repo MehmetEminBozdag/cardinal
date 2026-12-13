@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.24-fork.3 — 2026-12-14
+
+- Collect size and dates during initial indexing and rescans. Use bulk macOS directory reads where supported, retaining the portable fallback. Reduce repeated name lookups.
+- Sort large results with compact numeric keys and transfer row IDs in binary. Include measured folder sizes when displayed. Load icons independently and recover from failed row requests.
+- Refresh active searches on changes, select rows by dragging, browse folder sizes in columns and see why folders could not be read. Configure size units, scan reuse and daily idle maintenance in Preferences.
+- Add Open With, cloud download controls and confirmed permanent deletion. A mixed local and cloud selection now shows both counts and the cloud warning. Permanent deletion cannot be undone.
+- Improve Full Disk Access checking and avoid reloading hidden windows. Get Updates opens this fork’s latest release.
+- Complete behavior settings and plural forms across 15 languages. See [localized notes](docs/release-notes/0.1.24-fork.3.md).
+- Apple Silicon DMG with an ad-hoc app signature and no Apple notarization. The app still reports native version `0.1.24`.
+
 ## v0.1.24-fork.2 — 2026-11-27
 
 - Incorporate EminSet's folder-size and app-uninstall work through `a4658a1`: list/treemap views, disk and Trash usage, cleanup suggestions, app leftovers, and persistent Move to Trash history.

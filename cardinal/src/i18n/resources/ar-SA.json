@@ -78,11 +78,54 @@
     "copyPath": "نسخ المسار",
     "copyPaths": "نسخ المسارات",
     "resetColumnWidths": "إعادة تعيين عرض الأعمدة",
-    "moveToTrash_one": "انتقل إلى تراش...",
-    "moveToTrash_other": "نقل {{count}} عناصر إلى سلة المهملات…",
-    "confirmTrash_one": "نقل البند المختار إلى تراش؟",
-    "confirmTrash_other": "هل تريد نقل {{count}} عناصر محددة إلى سلة المهملات؟",
-    "trashFailed": "تعذر نقل العنصر إلى سلة المهملات."
+    "moveToTrash_one": "نقل إلى سلة المهملات…",
+    "moveToTrash_zero": "نقل {{count}} عنصر إلى سلة المهملات…",
+    "moveToTrash_two": "نقل عنصرين ({{count}}) إلى سلة المهملات…",
+    "moveToTrash_few": "نقل {{count}} عناصر إلى سلة المهملات…",
+    "moveToTrash_many": "نقل {{count}} عنصرًا إلى سلة المهملات…",
+    "moveToTrash_other": "نقل {{count}} من العناصر إلى سلة المهملات…",
+    "confirmTrash_one": "هل تريد نقل العنصر المحدد إلى سلة المهملات؟",
+    "confirmTrash_zero": "هل تريد نقل العناصر المحددة ({{count}}) إلى سلة المهملات؟",
+    "confirmTrash_two": "هل تريد نقل العنصرين المحددين ({{count}}) إلى سلة المهملات؟",
+    "confirmTrash_few": "هل تريد نقل {{count}} عناصر محددة إلى سلة المهملات؟",
+    "confirmTrash_many": "هل تريد نقل {{count}} عنصرًا محددًا إلى سلة المهملات؟",
+    "confirmTrash_other": "هل تريد نقل {{count}} من العناصر المحددة إلى سلة المهملات؟",
+    "trashFailed": "تعذر نقل العنصر إلى سلة المهملات.",
+    "confirmDelete_one": "هل تريد حذف العنصر المحدد فورًا؟ لا يمكن التراجع عن هذا الإجراء.",
+    "confirmDelete_zero": "هل تريد حذف العناصر المحددة ({{count}}) فورًا؟ لا يمكن التراجع عن هذا الإجراء.",
+    "confirmDelete_two": "هل تريد حذف العنصرين المحددين ({{count}}) فورًا؟ لا يمكن التراجع عن هذا الإجراء.",
+    "confirmDelete_few": "هل تريد حذف {{count}} عناصر محددة فورًا؟ لا يمكن التراجع عن هذا الإجراء.",
+    "confirmDelete_many": "هل تريد حذف {{count}} عنصرًا محددًا فورًا؟ لا يمكن التراجع عن هذا الإجراء.",
+    "confirmDelete_other": "هل تريد حذف {{count}} من العناصر المحددة فورًا؟ لا يمكن التراجع عن هذا الإجراء.",
+    "deleteFailed": "تعذر حذف العنصر.",
+    "openWith": "فتح باستخدام",
+    "openWithDefault": "{{name}} (الافتراضي)",
+    "removeDownload": "إزالة التنزيل (الإبقاء في السحابة)",
+    "removeDownloadFailed_one": "تعذرت إزالة النسخة المحلية.",
+    "removeDownloadFailed_zero": "عدد العناصر التي تعذّرت إزالة نسخها المحلية ({{count}})",
+    "removeDownloadFailed_two": "تعذّرت إزالة النسختين المحليتين للعنصرين ({{count}}).",
+    "removeDownloadFailed_few": "تعذّرت إزالة النسخ المحلية لـ {{count}} عناصر.",
+    "removeDownloadFailed_many": "تعذّرت إزالة النسخ المحلية لـ {{count}} عنصرًا.",
+    "removeDownloadFailed_other": "تعذرت إزالة النسخ المحلية لـ {{count}} من العناصر.",
+    "trashCloud_one": "حذف من كل مكان (إلى سلة السحابة)…",
+    "trashCloud_zero": "حذف {{count}} عنصر من كل مكان (إلى سلة السحابة)…",
+    "trashCloud_two": "حذف عنصرين ({{count}}) من كل مكان (إلى سلة السحابة)…",
+    "trashCloud_few": "حذف {{count}} عناصر من كل مكان (إلى سلة السحابة)…",
+    "trashCloud_many": "حذف {{count}} عنصرًا من كل مكان (إلى سلة السحابة)…",
+    "trashCloud_other": "حذف {{count}} من العناصر من كل مكان (إلى سلة السحابة)…",
+    "confirmTrashCloud_one": "هل تريد حذف العنصر السحابي من هذا الـMac ومن السحابة؟ تحتفظ به الخدمة في سلتها (Google Drive: 30 يومًا) ويمكن استعادته منها.",
+    "confirmTrashCloud_zero": "هل تريد حذف العناصر السحابية ({{count}}) من هذا الـMac ومن السحابة؟ تحتفظ بها الخدمة في سلتها (Google Drive: 30 يومًا) ويمكن استعادتها منها.",
+    "confirmTrashCloud_two": "هل تريد حذف العنصرين السحابيين ({{count}}) من هذا الـMac ومن السحابة؟ تحتفظ بهما الخدمة في سلتها (Google Drive: 30 يومًا) ويمكن استعادتهما منها.",
+    "confirmTrashCloud_few": "هل تريد حذف {{count}} عناصر سحابية من هذا الـMac ومن السحابة؟ تحتفظ بها الخدمة في سلتها (Google Drive: 30 يومًا) ويمكن استعادتها منها.",
+    "confirmTrashCloud_many": "هل تريد حذف {{count}} عنصرًا سحابيًا من هذا الـMac ومن السحابة؟ تحتفظ بها الخدمة في سلتها (Google Drive: 30 يومًا) ويمكن استعادتها منها.",
+    "confirmTrashCloud_other": "هل تريد حذف {{count}} من العناصر السحابية من هذا الـMac ومن السحابة؟ تحتفظ بها الخدمة في سلتها (Google Drive: 30 يومًا) ويمكن استعادتها منها.",
+    "confirmDeleteCloud_one": "هل تريد حذف العنصر السحابي فورًا؟ يُحذف من السحابة أيضًا؛ ويعتمد الاحتفاظ بنسخة في السلة على الخدمة.",
+    "confirmDeleteCloud_zero": "هل تريد حذف العناصر السحابية ({{count}}) فورًا؟ ستُحذف العناصر من السحابة أيضًا. يعتمد الاحتفاظ بنسخة في سلة المهملات على الخدمة.",
+    "confirmDeleteCloud_two": "هل تريد حذف العنصرين السحابيين ({{count}}) فورًا؟ سيُحذفان من السحابة أيضًا. يعتمد الاحتفاظ بنسخة في سلة المهملات على الخدمة.",
+    "confirmDeleteCloud_few": "هل تريد حذف {{count}} عناصر سحابية فورًا؟ ستُحذف العناصر من السحابة أيضًا. يعتمد الاحتفاظ بنسخة في سلة المهملات على الخدمة.",
+    "confirmDeleteCloud_many": "هل تريد حذف {{count}} عنصرًا سحابيًا فورًا؟ ستُحذف العناصر من السحابة أيضًا. يعتمد الاحتفاظ بنسخة في سلة المهملات على الخدمة.",
+    "confirmDeleteCloud_other": "هل تريد حذف {{count}} من العناصر السحابية فورًا؟ تُحذف من السحابة أيضًا؛ ويعتمد الاحتفاظ بنسخة في السلة على الخدمة.",
+    "rescanFolder": "إعادة الفحص (مع المجلدات الفرعية)"
   },
   "statusBar": {
     "tabs": {
@@ -109,11 +152,22 @@
     },
     "searchLabel": "بحث:",
     "resultsUnavailable": "—",
-    "resultsCount_one": "نتيجة واحدة",
-    "resultsCount_other": "{{formatted}} نتائج",
+    "resultsCount_one": "{{formatted}} نتيجة",
+    "resultsCount_zero": "{{formatted}} نتيجة",
+    "resultsCount_two": "نتيجتان ({{formatted}})",
+    "resultsCount_few": "{{formatted}} نتائج",
+    "resultsCount_many": "{{formatted}} نتيجة",
+    "resultsCount_other": "{{formatted}} نتيجة",
     "duration": "{{value}} مللي ثانية",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "النتائج • المدة"
+    "resultsTitle": "النتائج • المدة",
+    "folderSizes": {
+      "label": "أحجام المجلدات:",
+      "hint": "الوقت منذ آخر فحص كامل. يعيد Cardinal الفحص مرة يوميًا عندما يكون الـMac خاملًا.",
+      "scanning": "جارٍ الفحص…",
+      "never": "لم يُفحص بعد",
+      "refresh": "إعادة الفحص الآن"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -182,7 +236,46 @@
     },
     "save": "حفظ",
     "reset": "إعادة الإعدادات الافتراضية",
-    "close": "إغلاق"
+    "close": "إغلاق",
+    "behavior": {
+      "title": "السلوك",
+      "liveSearchRefresh": {
+        "label": "تحديث النتائج فورًا",
+        "hint": "إعادة إجراء البحث الحالي عند إضافة ملفات أو تغيير أسمائها أو إزالتها."
+      },
+      "folderSizesInSearch": {
+        "label": "أحجام المجلدات في نتائج البحث",
+        "hint": "عرض أحجام المجلدات المقاسة في عمود «الحجم». يشير الرمز ⏳ إلى أن المجلد تغيّر منذ آخر قياس."
+      },
+      "fadeCloudItems": {
+        "label": "تعتيم العناصر السحابية",
+        "hint": "عرض الملفات والمجلدات السحابية التي لم تُنزَّل بالكامل على هذا الـMac بلون باهت."
+      },
+      "dailySizeRefresh": {
+        "label": "تحديث أحجام المجلدات يوميًا",
+        "hint": "إعادة فحص أحجام المجلدات مرة يوميًا عندما يكون الـMac خاملًا ويكون نشاط النظام منخفضًا."
+      },
+      "sizeScanFresh": {
+        "label": "إعادة استخدام نتائج الفحص الأخيرة",
+        "hint": "لن يُعاد فحص المجلد عند فتحه إذا شمله فحص للأحجام خلال المدة المحددة.",
+        "options": {
+          "0": "الفحص دائمًا",
+          "15": "15 دقيقة",
+          "60": "ساعة واحدة",
+          "360": "6 ساعات",
+          "1440": "يوم واحد"
+        }
+      },
+      "sizeUnits": {
+        "label": "وحدات الحجم",
+        "hint": "يستخدم Finder النظام العشري. أما النظام الثنائي فيعتمد على وحدات من 1024 بايت.",
+        "decimal": "عشري (1 KB = 1000 B)",
+        "binary": "ثنائي (1 KiB = 1024 B)"
+      },
+      "defaultSizeView": {
+        "label": "طريقة العرض الافتراضية لعلامة تبويب «الأحجام»"
+      }
+    }
   },
   "language": {
     "label": "اللغة",
@@ -305,6 +398,12 @@
         "completed": "نقل {{count}} بنود",
         "failed": "تعذر نقل {{count}} عنصرًا"
       },
+      "delete": "حذف فوري",
+      "deleteStates": {
+        "running": "جارٍ حذف {{count}} من العناصر",
+        "completed": "تم حذف {{count}} من العناصر",
+        "failed": "تعذر حذف {{count}} من العناصر"
+      },
       "running": "قيد التشغيل",
       "paused": "متوقف مؤقتًا",
       "pauseIndexing": "إيقاف الفهرسة مؤقتًا",
@@ -318,40 +417,72 @@
         "empty": "لم تُسجّل أي عمليات على سلة المهملات بعد.",
         "reveal": "إظهار ملف السجل في Finder",
         "items_one": "{{count}} عنصر",
+        "items_zero": "{{count}} عنصر",
+        "items_two": "عنصران ({{count}})",
+        "items_few": "{{count}} عناصر",
+        "items_many": "{{count}} عنصرًا",
         "items_other": "{{count}} عناصر",
         "failed_one": "فشل {{count}}",
+        "failed_zero": "عمليات فاشلة ({{count}})",
+        "failed_two": "فشلت عمليتان ({{count}})",
+        "failed_few": "فشلت {{count}} عمليات",
+        "failed_many": "فشلت {{count}} عملية",
         "failed_other": "فشلت {{count}}",
         "toTrash": "في سلة المهملات باسم «{{name}}»",
         "receipts_one": "نُسي {{count}} إيصال تثبيت",
+        "receipts_zero": "إيصالات التثبيت التي أُزيلت من السجل ({{count}})",
+        "receipts_two": "أُزيل إيصالا تثبيت ({{count}}) من السجل",
+        "receipts_few": "أُزيلت {{count}} إيصالات تثبيت من السجل",
+        "receipts_many": "أُزيل {{count}} إيصال تثبيت من السجل",
         "receipts_other": "نُسيت {{count}} إيصالات تثبيت",
         "sources": {
           "contextMenu": "النقل إلى سلة المهملات",
           "appUninstall": "إزالة تطبيق",
-          "orphans": "بقايا يتيمة"
+          "orphans": "بقايا يتيمة",
+          "permanentDelete": "حذف فوري"
         }
       }
     }
   },
   "sizes": {
     "smallFiles_one": "{{formatted}} ملف صغير (< 1 ميغابايت)",
-    "smallFiles_other": "{{formatted}} ملفات صغيرة (< 1 ميغابايت)",
+    "smallFiles_zero": "{{formatted}} ملف صغير (< 1 ميغابايت)",
+    "smallFiles_two": "ملفان صغيران ({{formatted}}) (< 1 ميغابايت)",
+    "smallFiles_few": "{{formatted}} ملفات صغيرة (< 1 ميغابايت)",
+    "smallFiles_many": "{{formatted}} ملفًا صغيرًا (< 1 ميغابايت)",
+    "smallFiles_other": "{{formatted}} ملف صغير (< 1 ميغابايت)",
     "unreadable_one": "تعذّرت قراءة {{formatted}} مجلد — امنح الوصول الكامل إلى القرص",
-    "unreadable_other": "تعذّرت قراءة {{formatted}} مجلدات — امنح الوصول الكامل إلى القرص",
-    "unreadableItem_one": "تعذّرت قراءة {{count}} مجلد فرعي",
-    "unreadableItem_other": "تعذّرت قراءة {{count}} مجلدات فرعية",
+    "unreadable_zero": "مجلدات تعذّرت قراءتها ({{formatted}})",
+    "unreadable_two": "تعذّرت قراءة مجلدين ({{formatted}}) — امنح الوصول الكامل إلى القرص",
+    "unreadable_few": "تعذّرت قراءة {{formatted}} مجلدات — امنح الوصول الكامل إلى القرص",
+    "unreadable_many": "تعذّرت قراءة {{formatted}} مجلدًا — امنح الوصول الكامل إلى القرص",
+    "unreadable_other": "تعذّرت قراءة {{formatted}} مجلد — امنح الوصول الكامل إلى القرص",
+    "unreadableProtected_one": "تعذرت قراءة {{formatted}} مجلد محمي",
+    "unreadableProtected_zero": "مجلدات محمية تعذّرت قراءتها ({{formatted}})",
+    "unreadableProtected_two": "تعذّرت قراءة مجلدين محميين ({{formatted}})",
+    "unreadableProtected_few": "تعذّرت قراءة {{formatted}} مجلدات محمية",
+    "unreadableProtected_many": "تعذّرت قراءة {{formatted}} مجلدًا محميًا",
+    "unreadableProtected_other": "تعذرت قراءة {{formatted}} من المجلدات المحمية",
     "breadcrumbs": "مسار المجلد",
     "roots": {
       "label": "موقع الفحص",
       "home": "مجلد المستخدم",
       "disk": "القرص بالكامل",
       "pathPlaceholder": "مسار المجلد المراد فحصه…",
-      "scan": "فحص"
+      "scan": "فحص",
+      "cloudHint": "عند فحص مجلد سحابي تُسرد أيضًا المجلدات غير المنزّلة (الأسماء والأحجام لا المحتوى) لمعرفة حجمه في السحابة.",
+      "stop": "إيقاف",
+      "stopHint": "إيقاف هذا الفحص؛ يُحتفظ بما قيس حتى الآن",
+      "remove": "إزالة {{path}} من القائمة",
+      "add": "+ إضافة",
+      "addHint": "تثبيت المسار المكتوب (أو المجلد المعروض) بجانب المنزل والقرص بالكامل"
     },
     "modes": {
       "label": "العرض",
       "list": "قائمة",
       "treemap": "خريطة شجرية",
-      "suggestions": "اقتراحات"
+      "suggestions": "اقتراحات",
+      "columns": "أعمدة"
     },
     "actions": {
       "up": "المجلد الأعلى",
@@ -370,10 +501,11 @@
       "idle": "اختر موقعًا لقياس أحجام المجلدات.",
       "scanning": "جارٍ فحص {{path}} — {{files}} ملف، {{size}}",
       "ready": "{{files}} ملف · {{size}}",
-      "fromSnapshot": "من الجلسة السابقة، جارٍ التحديث",
+      "scannedAgo": "تم الفحص {{ago}}",
       "scanTime": "تم الفحص في {{seconds}} ث",
       "live": "مباشر",
-      "updating": "جارٍ التحديث…"
+      "updating": "جارٍ التحديث…",
+      "partial": "توقف مبكرًا — بعض المجلدات تعرض أحجامًا سابقة"
     },
     "suggestions": {
       "empty": "لم يُعثر على ذاكرات تخزين مؤقت أو مجلدات مؤقتة معروفة تتجاوز 50 ميغابايت. افحص مجلد المستخدم.",
@@ -497,12 +629,65 @@
       "trash": "سلة المهملات: {{size}}",
       "hint": "المتاح الآن: {{now}}. رقم Finder يحتسب أيضًا المساحة القابلة للتفريغ.",
       "trashHint": "العناصر المنقولة إلى سلة المهملات لا تحرر مساحة إلا بعد إفراغها."
+    },
+    "unreadableSelf": "تعذرت قراءة هذا المجلد",
+    "unreadableDialog": {
+      "title": "مجلدات تعذرت قراءتها",
+      "close": "إغلاق",
+      "intro": "يتجاوز فحص الأحجام هذه المجلدات، فلا يُحتسب محتواها. انقر على مسار لإظهاره في Finder.",
+      "loading": "جارٍ التحميل…",
+      "truncated": "يتم عرض {{shown}} من {{total}} مجلد.",
+      "reveal": "إظهار في Finder",
+      "reasons": {
+        "permission": {
+          "title": "للمالك فقط",
+          "why": "لا يمكن فتح هذه المجلدات إلا لمالكها (عادةً root، حساب إدارة النظام). الوصول الكامل إلى القرص لا يغيّر المالك، ولا يفتحها أي إذن لتطبيق."
+        },
+        "protected": {
+          "title": "محمية بواسطة macOS",
+          "why": "تمنع حماية سلامة النظام أو قواعد الخصوصية في macOS الوصول إلى هذه المجلدات حتى مع الوصول الكامل إلى القرص."
+        },
+        "missing": {
+          "title": "لم تعد موجودة",
+          "why": "أُزيلت هذه المجلدات أو أُعيدت تسميتها بعد الفحص."
+        },
+        "other": {
+          "title": "أخطاء أخرى",
+          "why": "فشلت القراءة لسبب آخر (مثل قرص غير متصل)."
+        }
+      }
+    },
+    "measure": {
+      "label": "الترتيب حسب",
+      "disk": "على القرص",
+      "cloud": "في السحابة",
+      "cloudOnly_one": "{{formatted}} مجلد سحابي غير منزّل",
+      "cloudOnly_zero": "{{formatted}} مجلد سحابي غير منزّل",
+      "cloudOnly_two": "مجلدان سحابيان غير منزّلان ({{formatted}})",
+      "cloudOnly_few": "{{formatted}} مجلدات سحابية غير منزّلة",
+      "cloudOnly_many": "{{formatted}} مجلدًا سحابيًا غير منزّل",
+      "cloudOnly_other": "{{formatted}} من المجلدات السحابية غير المنزّلة",
+      "cloudOnlyHint": "لا يُحتسب محتواها. افحص المجلد السحابي من الأزرار أعلاه لتضمينه."
+    },
+    "columns": {
+      "label": "المجلدات حسب الحجم عمودًا بعد عمود",
+      "hint": "التمرير: تكبير · Shift+التمرير: جانبيًا · الزر الأوسط: سحب · نقر مزدوج: فتح",
+      "items_one": "{{count}} عنصر",
+      "items_zero": "{{count}} عنصر",
+      "items_two": "عنصران ({{count}})",
+      "items_few": "{{count}} عناصر",
+      "items_many": "{{count}} عنصرًا",
+      "items_other": "{{count}} من العناصر"
     }
   },
   "apps": {
     "listLabel": "التطبيقات المثبتة",
     "count_one": "{{formatted}} تطبيق",
-    "count_other": "{{formatted}} تطبيقات",
+    "count_zero": "{{formatted}} تطبيق",
+    "count_two": "تطبيقان ({{formatted}})",
+    "count_few": "{{formatted}} تطبيقات",
+    "count_many": "{{formatted}} تطبيقًا",
+    "count_other": "{{formatted}} تطبيق",
     "loading": "جارٍ سرد التطبيقات…",
     "running": "قيد التشغيل",
     "leftoverEstimate": "+{{size}} بقايا",
@@ -534,17 +719,37 @@
     "reveal": "إظهار في Finder",
     "receiptsTitle": "إيصالات المثبّت (تُنسى بعد الإزالة)",
     "selected_one": "{{count}} عنصر ({{leftovers}} بقايا) · {{size}}",
+    "selected_zero": "{{count}} عنصر (البقايا: {{leftovers}}) · {{size}}",
+    "selected_two": "عنصران ({{count}}) (البقايا: {{leftovers}}) · {{size}}",
+    "selected_few": "{{count}} عناصر (البقايا: {{leftovers}}) · {{size}}",
+    "selected_many": "{{count}} عنصرًا (البقايا: {{leftovers}}) · {{size}}",
     "selected_other": "{{count}} عناصر ({{leftovers}} بقايا) · {{size}}",
     "adminCount_one": "{{count}} يتطلب صلاحيات المسؤول",
+    "adminCount_zero": "لا حاجة إلى صلاحيات المسؤول ({{count}})",
+    "adminCount_two": "يتطلب عنصران ({{count}}) صلاحيات المسؤول",
+    "adminCount_few": "تتطلب {{count}} عناصر صلاحيات المسؤول",
+    "adminCount_many": "يتطلب {{count}} عنصرًا صلاحيات المسؤول",
     "adminCount_other": "{{count}} تتطلب صلاحيات المسؤول",
     "removing": "جارٍ النقل إلى سلة المهملات…",
     "remove": "نقل إلى سلة المهملات ({{size}})",
     "confirm": {
       "title_one": "إزالة {{name}}؟ سيُنقل {{count}} عنصر ({{size}}) إلى سلة المهملات.",
+      "title_zero": "إزالة {{name}}؟ العناصر المراد نقلها إلى سلة المهملات ({{count}}) بحجم {{size}}.",
+      "title_two": "إزالة {{name}}؟ سيُنقل عنصران ({{count}}) بحجم {{size}} إلى سلة المهملات.",
+      "title_few": "إزالة {{name}}؟ ستُنقل {{count}} عناصر ({{size}}) إلى سلة المهملات.",
+      "title_many": "إزالة {{name}}؟ سيُنقل {{count}} عنصرًا ({{size}}) إلى سلة المهملات.",
       "title_other": "إزالة {{name}}؟ ستُنقل {{count}} عناصر ({{size}}) إلى سلة المهملات.",
       "more_one": "…و{{count}} آخر",
+      "more_zero": "…وعناصر أخرى ({{count}})",
+      "more_two": "…وعنصران آخران ({{count}})",
+      "more_few": "…و{{count}} عناصر أخرى",
+      "more_many": "…و{{count}} عنصرًا آخر",
       "more_other": "…و{{count}} أخرى",
       "admin_one": "{{count}} عنصر يتطلب صلاحيات المسؤول؛ سيطلب macOS كلمة السر.",
+      "admin_zero": "لا حاجة إلى صلاحيات المسؤول ({{count}})",
+      "admin_two": "يتطلب عنصران ({{count}}) صلاحيات المسؤول. سيطلب macOS كلمة السر.",
+      "admin_few": "تتطلب {{count}} عناصر صلاحيات المسؤول. سيطلب macOS كلمة السر.",
+      "admin_many": "يتطلب {{count}} عنصرًا صلاحيات المسؤول. سيطلب macOS كلمة السر.",
       "admin_other": "{{count}} عناصر تتطلب صلاحيات المسؤول؛ سيطلب macOS كلمة السر.",
       "trashNote": "لا يُحذف شيء نهائيًا؛ أفرغ سلة المهملات لتحرير المساحة."
     },
@@ -553,8 +758,16 @@
     },
     "report": {
       "moved_one": "نُقل {{count}} عنصر إلى سلة المهملات.",
+      "moved_zero": "عدد العناصر المنقولة إلى سلة المهملات ({{count}}).",
+      "moved_two": "نُقل عنصران ({{count}}) إلى سلة المهملات.",
+      "moved_few": "نُقلت {{count}} عناصر إلى سلة المهملات.",
+      "moved_many": "نُقل {{count}} عنصرًا إلى سلة المهملات.",
       "moved_other": "نُقلت {{count}} عناصر إلى سلة المهملات.",
       "receipts_one": "نُسي {{count}} إيصال تثبيت.",
+      "receipts_zero": "إيصالات التثبيت التي أُزيلت من السجل ({{count}}).",
+      "receipts_two": "أُزيل إيصالا تثبيت ({{count}}) من السجل.",
+      "receipts_few": "أُزيلت {{count}} إيصالات تثبيت من السجل.",
+      "receipts_many": "أُزيل {{count}} إيصال تثبيت من السجل.",
       "receipts_other": "نُسيت {{count}} إيصالات تثبيت.",
       "adminCancelled": "أُلغي وصول المسؤول؛ بقيت العناصر التي تتطلبه في مكانها.",
       "emptyTrash": "أفرغ سلة المهملات لتحرير المساحة."
@@ -562,20 +775,44 @@
     "orphans": {
       "title": "بقايا يتيمة",
       "subtitle_one": "{{count}} تطبيق محذوف",
-      "subtitle_other": "{{count}} تطبيقات محذوفة",
+      "subtitle_zero": "{{count}} تطبيق محذوف",
+      "subtitle_two": "تطبيقان محذوفان ({{count}})",
+      "subtitle_few": "{{count}} تطبيقات محذوفة",
+      "subtitle_many": "{{count}} تطبيقًا محذوفًا",
+      "subtitle_other": "{{count}} تطبيق محذوف",
       "scanning": "جارٍ البحث عن بقايا التطبيقات المحذوفة…",
       "empty": "لم يُعثر على بقايا لتطبيقات محذوفة.",
       "note": "يبدو أنها تعود لتطبيقات لم تعد مثبتة. لا شيء محدد مسبقًا: افحص كل عنصر (↗ يعرضه في Finder) وحدد فقط ما تعرفه.",
       "selectGroup": "تحديد المجموعة",
       "selected_one": "{{count}} عنصر · {{size}}",
+      "selected_zero": "{{count}} عنصر · {{size}}",
+      "selected_two": "عنصران ({{count}}) · {{size}}",
+      "selected_few": "{{count}} عناصر · {{size}}",
+      "selected_many": "{{count}} عنصرًا · {{size}}",
       "selected_other": "{{count}} عناصر · {{size}}",
       "confirmTitle_one": "نقل {{count}} عنصر متبقٍ ({{size}}) من تطبيقات محذوفة إلى سلة المهملات؟",
+      "confirmTitle_zero": "هل تريد نقل العناصر المتبقية ({{count}}) ({{size}}) من تطبيقات محذوفة إلى سلة المهملات؟",
+      "confirmTitle_two": "هل تريد نقل عنصرين متبقيين ({{count}}) ({{size}}) من تطبيقات محذوفة إلى سلة المهملات؟",
+      "confirmTitle_few": "هل تريد نقل {{count}} عناصر متبقية ({{size}}) من تطبيقات محذوفة إلى سلة المهملات؟",
+      "confirmTitle_many": "هل تريد نقل {{count}} عنصرًا متبقيًا ({{size}}) من تطبيقات محذوفة إلى سلة المهملات؟",
       "confirmTitle_other": "نقل {{count}} عناصر متبقية ({{size}}) من تطبيقات محذوفة إلى سلة المهملات؟"
     }
   },
   "dialog": {
     "cancel": "إلغاء",
     "moveToTrash": "نقل إلى سلة المهملات",
+    "deleteImmediately": "حذف فوري",
     "ok": "حسنًا"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "حجم المجلد من آخر فحص للأحجام",
+      "stale": "تغيّر المجلد بعد آخر فحص؛ قد لا يكون الحجم محدّثًا",
+      "incomplete": "تعذرت قراءة بعض المجلدات الداخلية؛ قد يكون الحجم الفعلي أكبر"
+    },
+    "cloud": {
+      "online": "في السحابة فقط: لا يشغل تقريبًا أي مساحة على هذا الـMac",
+      "partial": "عنصر سحابي: المساحة التي يشغلها تعتمد على ما تم تنزيله"
+    }
   }
 }

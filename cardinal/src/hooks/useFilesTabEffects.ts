@@ -11,7 +11,8 @@ type UseFilesTabEffectsOptions = {
   closeQuickLook: () => void;
   updateQuickLook: () => void;
   clearSelection: () => void;
-  resultsVersion: number;
+  // Bumps only when the user starts a new result-set; live refreshes keep scroll/selection.
+  viewResetVersion: number;
   virtualListRef: RefObject<VirtualListHandle | null>;
   eventsPanelRef: RefObject<FSEventsPanelHandle | null>;
 };
@@ -26,7 +27,7 @@ export function useFilesTabEffects({
   closeQuickLook,
   updateQuickLook,
   clearSelection,
-  resultsVersion,
+  viewResetVersion,
   virtualListRef,
   eventsPanelRef,
 }: UseFilesTabEffectsOptions): void {
@@ -58,7 +59,7 @@ export function useFilesTabEffects({
   useEffect(() => {
     clearSelection();
     virtualListRef.current?.scrollToTop?.();
-  }, [resultsVersion, clearSelection, virtualListRef]);
+  }, [viewResetVersion, clearSelection, virtualListRef]);
 
   useEffect(() => {
     if (activeTab === 'events') {

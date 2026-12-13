@@ -3,6 +3,11 @@ import react from '@vitejs/plugin-react';
 
 const host = process.env.TAURI_DEV_HOST;
 
+// Node 25+ ships an experimental global `localStorage` that shadows jsdom's Storage in test
+// workers (it is unusable without `--localstorage-file`). The flag exists since Node 22.
+const nodeMajor = Number.parseInt(process.versions.node.split('.')[0] ?? '0', 10);
+const testExecArgv = nodeMajor >= 22 ? ['--no-experimental-webstorage'] : [];
+
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
   plugins: [react()],
@@ -32,6 +37,7 @@ export default defineConfig(async () => ({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/setupTests.ts',
+    execArgv: testExecArgv,
     coverage: {
       reporter: ['text', 'html'],
     },

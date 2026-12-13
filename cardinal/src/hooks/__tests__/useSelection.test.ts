@@ -1,10 +1,17 @@
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import type { MutableRefObject } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
 import type { VirtualListHandle } from '../../components/VirtualList';
 import type { SearchResultItem } from '../../types/search';
 import type { SlabIndex } from '../../types/slab';
 import { useSelection } from '../useSelection';
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(),
+}));
+
+const mockedInvoke = vi.mocked(invoke);
 
 const toSlabIndex = (value: number): SlabIndex => value as SlabIndex;
 
@@ -813,6 +820,106 @@ describe('useSelection', () => {
       shiftClick(selectRow, 0);
 
       expect(result.current.selectedIndices).toEqual([0]);
+    });
+  });
+
+  describe('live refresh without a reset', () => {
+    it('keeps the same files selected when rows shift after a refresh', () => {
+      const { result, selectRow, rerenderResults } = renderSelection([10, 11, 12, 13]);
+
+      selectRow(1);
+      shiftClick(selectRow, 2);
+      expect(result.current.selectedIndices).toEqual([1, 2]);
+
+      // A new file (slab 99) appears at the top and slab 13 disappears.
+      rerenderResults([99, 10, 11, 12], { bumpVersion: false });
+
+      expect(result.current.selectedIndices).toEqual([2, 3]);
+      expect(result.current.activeRowIndex).toBe(3);
+      expect(result.current.shiftAnchorIndex).toBe(2);
+    });
+
+    it('drops files that disappeared from the refreshed results', () => {
+      const { result, selectRow, rerenderResults } = renderSelection([10, 11, 12]);
+
+      selectRow(0);
+      metaClick(selectRow, 2);
+      rerenderResults([11, 12], { bumpVersion: false });
+
+      expect(result.current.selectedIndices).toEqual([1]);
+      expect(result.current.activeRowIndex).toBe(1);
+    });
+  });
+
+  describe('marquee selection', () => {
+    it('replaces the selection with the covered row range', () => {
+      const { result, selectRow } = renderSelection([0, 1, 2, 3, 4, 5]);
+      selectRow(0);
+
+      act(() => {
+        result.current.beginMarqueeSelection();
+        result.current.updateMarqueeSelection({ anchorRow: 4, currentRow: 2 }, false);
+      });
+
+      expect(result.current.selectedIndices).toEqual([2, 3, 4]);
+      expect(result.current.shiftAnchorIndex).toBe(4);
+      expect(result.current.activeRowIndex).toBe(2);
+    });
+
+    it('adds to the existing selection when a modifier was held', () => {
+      const { result, selectRow } = renderSelection([0, 1, 2, 3, 4, 5]);
+      selectRow(0);
+
+      act(() => {
+        result.current.beginMarqueeSelection();
+      });
+      act(() => {
+        result.current.updateMarqueeSelection({ anchorRow: 3, currentRow: 5 }, true);
+      });
+      expect(result.current.selectedIndices).toEqual([0, 3, 4, 5]);
+
+      act(() => {
+        result.current.updateMarqueeSelection(null, true);
+      });
+      expect(result.current.selectedIndices).toEqual([0]);
+    });
+
+    it('clamps ranges to the list bounds', () => {
+      const { result } = renderSelection([0, 1, 2]);
+
+      act(() => {
+        result.current.beginMarqueeSelection();
+        result.current.updateMarqueeSelection({ anchorRow: -3, currentRow: 40 }, false);
+      });
+
+      expect(result.current.selectedIndices).toEqual([0, 1, 2]);
+    });
+  });
+
+  describe('paths for rows that are not loaded yet', () => {
+    it('resolves paths of selected rows outside the hydrated viewport', async () => {
+      mockedInvoke.mockResolvedValue([{ path: '/far-away-3' }]);
+      const virtualListRef = createVirtualListRef({
+        getItem: (index: number) =>
+          index < 2 ? ({ path: `item-${index}` } as SearchResultItem) : undefined,
+      });
+      const results = [0, 1, 2, 3].map(toSlabIndex);
+      const hook = renderHook(() => useSelection(results, 0, virtualListRef));
+
+      act(() => {
+        hook.result.current.selectSingleRow(1);
+      });
+      act(() => {
+        hook.result.current.handleRowSelect(3, { isShift: false, isMeta: true, isCtrl: false });
+      });
+
+      await waitFor(() =>
+        expect(hook.result.current.selectedPaths).toEqual(['item-1', '/far-away-3']),
+      );
+      expect(mockedInvoke).toHaveBeenCalledWith('get_nodes_info', {
+        results: [3],
+        includeIcons: false,
+      });
     });
   });
 });

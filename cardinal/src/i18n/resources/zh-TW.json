@@ -82,7 +82,22 @@
     "moveToTrash_other": "将 {{count}} 项移动到回收站...",
     "confirmTrash_one": "將選中的項目移至回收站 ?",
     "confirmTrash_other": "将选中的 {{count}} 项移至回收站 ?",
-    "trashFailed": "無法將項目移至回收站 。"
+    "trashFailed": "無法將項目移至回收站 。",
+    "confirmDelete_one": "要立即刪除所選項目嗎？此動作無法復原。",
+    "confirmDelete_other": "要立即刪除所選的 {{count}} 個項目嗎？此動作無法復原。",
+    "deleteFailed": "無法刪除該項目。",
+    "openWith": "打開方式",
+    "openWithDefault": "{{name}}（預設）",
+    "removeDownload": "移除下載（保留在雲端）",
+    "removeDownloadFailed_one": "無法移除本機副本。",
+    "removeDownloadFailed_other": "無法移除 {{count}} 個項目的本機副本。",
+    "trashCloud_one": "從所有位置刪除（移到雲端垃圾桶）…",
+    "trashCloud_other": "從所有位置刪除 {{count}} 個項目（移到雲端垃圾桶）…",
+    "confirmTrashCloud_one": "要從此 Mac 和雲端刪除所選雲端項目嗎？服務會將其保留在自己的垃圾桶中（Google Drive：30 天），可從中復原。",
+    "confirmTrashCloud_other": "要從此 Mac 和雲端刪除所選的 {{count}} 個雲端項目嗎？服務會將其保留在自己的垃圾桶中（Google Drive：30 天），可從中復原。",
+    "confirmDeleteCloud_one": "要立即刪除所選雲端項目嗎？它也會從雲端刪除；垃圾桶中是否保留副本取決於服務。",
+    "confirmDeleteCloud_other": "要立即刪除所選的 {{count}} 個雲端項目嗎？它們也會從雲端刪除；垃圾桶中是否保留副本取決於服務。",
+    "rescanFolder": "重新掃描（包括子檔案夾）"
   },
   "statusBar": {
     "tabs": {
@@ -109,10 +124,18 @@
     },
     "searchLabel": "搜尋：",
     "resultsUnavailable": "—",
+    "resultsCount_one": "{{formatted}} 個結果",
     "resultsCount_other": "{{formatted}} 個結果",
     "duration": "{{value}} 毫秒",
     "resultsWithDuration": "{{results}} • {{duration}}",
-    "resultsTitle": "結果 • 耗時"
+    "resultsTitle": "結果 • 耗時",
+    "folderSizes": {
+      "label": "檔案夾大小：",
+      "hint": "距上次完整掃描的時間。Cardinal 會在 Mac 閒置時每天重新掃描一次。",
+      "scanning": "正在掃描…",
+      "never": "尚未掃描",
+      "refresh": "立即重新掃描"
+    }
   },
   "app": {
     "fullDiskAccess": {
@@ -181,7 +204,46 @@
     },
     "save": "儲存",
     "reset": "恢復預設設定",
-    "close": "關閉"
+    "close": "關閉",
+    "behavior": {
+      "title": "行為",
+      "liveSearchRefresh": {
+        "label": "即時更新搜尋結果",
+        "hint": "新增、重新命名或移除檔案時，自動重新執行目前的搜尋。"
+      },
+      "folderSizesInSearch": {
+        "label": "在搜尋結果中顯示檔案夾大小",
+        "hint": "在「大小」欄中顯示測得的檔案夾大小。⏳ 表示檔案夾在測量後有變動。"
+      },
+      "fadeCloudItems": {
+        "label": "淡化顯示雲端項目",
+        "hint": "淡化顯示尚未完整下載到這台 Mac 的雲端檔案和檔案夾。"
+      },
+      "dailySizeRefresh": {
+        "label": "每天更新檔案夾大小",
+        "hint": "每天在 Mac 閒置且負載較低時重新掃描一次檔案夾大小。"
+      },
+      "sizeScanFresh": {
+        "label": "重複使用最近的大小掃描結果",
+        "hint": "打開指定時間內已掃描過的檔案夾時，不會重新掃描。",
+        "options": {
+          "0": "一律掃描",
+          "15": "15 分鐘",
+          "60": "1 小時",
+          "360": "6 小時",
+          "1440": "1 天"
+        }
+      },
+      "sizeUnits": {
+        "label": "大小單位",
+        "hint": "十進位制與 Finder 一致，二進位制以 1024 位元組為基準。",
+        "decimal": "十進位制（1 KB = 1000 B）",
+        "binary": "二進位制（1 KiB = 1024 B）"
+      },
+      "defaultSizeView": {
+        "label": "「大小」標籤頁的預設顯示方式"
+      }
+    }
   },
   "language": {
     "label": "語言",
@@ -304,6 +366,12 @@
         "completed": "移动了{{count}}件物品",
         "failed": "移动 {{count}} 项失败"
       },
+      "delete": "立即刪除",
+      "deleteStates": {
+        "running": "正在刪除 {{count}} 個項目",
+        "completed": "已刪除 {{count}} 個項目",
+        "failed": "無法刪除 {{count}} 個項目"
+      },
       "running": "運行",
       "paused": "暫停",
       "pauseIndexing": "暫停索引",
@@ -326,7 +394,8 @@
         "sources": {
           "contextMenu": "移到垃圾桶",
           "appUninstall": "解除安裝 App",
-          "orphans": "孤立殘留"
+          "orphans": "孤立殘留",
+          "permanentDelete": "立即刪除"
         }
       }
     }
@@ -336,21 +405,28 @@
     "smallFiles_other": "{{formatted}} 個小檔案 (< 1 MB)",
     "unreadable_one": "{{formatted}} 個檔案夾無法讀取 — 請授予完整磁碟取用權",
     "unreadable_other": "{{formatted}} 個檔案夾無法讀取 — 請授予完整磁碟取用權",
-    "unreadableItem_one": "{{count}} 個子檔案夾無法讀取",
-    "unreadableItem_other": "{{count}} 個子檔案夾無法讀取",
+    "unreadableProtected_one": "無法讀取 {{formatted}} 個受保護的檔案夾",
+    "unreadableProtected_other": "無法讀取 {{formatted}} 個受保護的檔案夾",
     "breadcrumbs": "檔案夾路徑",
     "roots": {
       "label": "掃描位置",
       "home": "個人專屬檔案夾",
       "disk": "整個磁碟",
       "pathPlaceholder": "要掃描的檔案夾路徑…",
-      "scan": "掃描"
+      "scan": "掃描",
+      "cloudHint": "掃描雲端檔案夾時也會列出尚未下載的檔案夾（僅名稱與大小，不下載內容），以便得知雲端大小。",
+      "stop": "停止",
+      "stopHint": "停止此次掃描；已測量的結果會保留",
+      "remove": "從列表移除 {{path}}",
+      "add": "+ 加入",
+      "addHint": "將輸入的路徑（或目前檔案夾）固定在「個人」與「整個磁碟」旁"
     },
     "modes": {
       "label": "顯示方式",
       "list": "列表",
       "treemap": "矩形樹狀圖",
-      "suggestions": "建議"
+      "suggestions": "建議",
+      "columns": "分欄"
     },
     "actions": {
       "up": "上層檔案夾",
@@ -369,10 +445,11 @@
       "idle": "選擇一個位置來測量檔案夾大小。",
       "scanning": "正在掃描 {{path}} — {{files}} 個檔案，{{size}}",
       "ready": "{{files}} 個檔案 · {{size}}",
-      "fromSnapshot": "來自上次工作階段，正在重新整理",
+      "scannedAgo": "{{ago}}掃描",
       "scanTime": "掃描用時 {{seconds}} 秒",
       "live": "即時",
-      "updating": "更新中…"
+      "updating": "更新中…",
+      "partial": "提前停止 — 部分檔案夾顯示舊的大小"
     },
     "suggestions": {
       "empty": "找不到超過 50 MB 的已知快取或暫存檔案夾。請掃描個人專屬檔案夾。",
@@ -496,6 +573,47 @@
       "trash": "垃圾桶：{{size}}",
       "hint": "目前可用：{{now}}。Finder 顯示的數值也包含可清除空間。",
       "trashHint": "移到垃圾桶的項目要在清空垃圾桶後才會釋出空間。"
+    },
+    "unreadableSelf": "無法讀取此檔案夾",
+    "unreadableDialog": {
+      "title": "無法讀取的檔案夾",
+      "close": "關閉",
+      "intro": "大小掃描會略過這些檔案夾，其內容不計入。按一下路徑可在 Finder 中顯示。",
+      "loading": "正在載入…",
+      "truncated": "顯示 {{total}} 個中的 {{shown}} 個檔案夾。",
+      "reveal": "在 Finder 中顯示",
+      "reasons": {
+        "permission": {
+          "title": "僅限擁有者",
+          "why": "只有擁有者（通常是系統管理帳號 root）可以打開這些檔案夾。完整磁碟取用權限不會改變擁有者，任何 App 權限都無法打開它們。"
+        },
+        "protected": {
+          "title": "受 macOS 保護",
+          "why": "系統完整性保護或 macOS 隱私權規則即使在擁有完整磁碟取用權限時也會鎖定這些檔案夾。"
+        },
+        "missing": {
+          "title": "已不存在",
+          "why": "這些檔案夾在掃描後被刪除或重新命名。"
+        },
+        "other": {
+          "title": "其他錯誤",
+          "why": "讀取因其他原因失敗（例如磁碟已中斷連線）。"
+        }
+      }
+    },
+    "measure": {
+      "label": "排序依據",
+      "disk": "磁碟上",
+      "cloud": "雲端",
+      "cloudOnly_one": "{{formatted}} 個雲端檔案夾未下載",
+      "cloudOnly_other": "{{formatted}} 個雲端檔案夾未下載",
+      "cloudOnlyHint": "其內容未計入。用上方按鈕掃描雲端檔案夾即可計入。"
+    },
+    "columns": {
+      "label": "依大小逐欄顯示檔案夾",
+      "hint": "捲動：縮放 · Shift+捲動：橫向移動 · 中鍵：拖曳 · 按兩下：打開",
+      "items_one": "{{count}} 個項目",
+      "items_other": "{{count}} 個項目"
     }
   },
   "apps": {
@@ -575,6 +693,18 @@
   "dialog": {
     "cancel": "取消",
     "moveToTrash": "移到垃圾桶",
+    "deleteImmediately": "立即刪除",
     "ok": "好"
+  },
+  "files": {
+    "folderSize": {
+      "fresh": "上次大小掃描得到的檔案夾大小",
+      "stale": "檔案夾在上次掃描後有變更，大小可能已過時",
+      "incomplete": "部分子檔案夾無法讀取，實際大小可能更大"
+    },
+    "cloud": {
+      "online": "僅在雲端：幾乎不佔用此 Mac 的空間",
+      "partial": "雲端項目：在此 Mac 上佔用的空間取決於已下載的部分"
+    }
   }
 }

@@ -1,17 +1,26 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import type { DataLoaderCache } from './useDataLoader';
 import type { SlabIndex } from '../types/slab';
 
 type UseIconViewportProps = {
   results: SlabIndex[];
+  cache: DataLoaderCache;
   resultsVersion: number;
   start: number;
   end: number;
 };
 
 // Deduplicates and throttles icon viewport updates to the backend.
-export function useIconViewport({ results, resultsVersion, start, end }: UseIconViewportProps) {
-  const requestIdRef = useRef(0);
+export function useIconViewport({
+  results,
+  resultsVersion,
+  start,
+  end,
+  cache,
+}: UseIconViewportProps) {
+  const cacheRef = useRef(cache);
+  cacheRef.current = cache;
   const lastRangeRef = useRef<{ start: number; end: number } | null>(null);
   const pendingRef = useRef<SlabIndex[] | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -21,8 +30,9 @@ export function useIconViewport({ results, resultsVersion, start, end }: UseIcon
     const viewport = pendingRef.current;
     if (!viewport) return;
     pendingRef.current = null;
-    requestIdRef.current += 1;
-    void invoke('update_icon_viewport', { id: requestIdRef.current, viewport });
+    // A cached type icon may still need its Quick Look thumbnail after scrolling.
+    const cached = viewport.filter((id) => cacheRef.current.get(id)?.icon);
+    void invoke('update_icon_viewport', { viewport, cached });
   }, []);
 
   const scheduleIconViewport = useCallback(
@@ -60,8 +70,10 @@ export function useIconViewport({ results, resultsVersion, start, end }: UseIcon
     }
 
     lastRangeRef.current = { start: clampedStart, end: clampedEnd };
+    // The loader replaces its cache on a new search. Defer consulting it to
+    // the animation frame so IDs reused by that search get fresh icons.
     scheduleIconViewport(results.slice(clampedStart, clampedEnd + 1));
-  }, [results, start, end, scheduleIconViewport]);
+  }, [results, resultsVersion, start, end, scheduleIconViewport]);
 
   useEffect(
     () => () => {

@@ -1,9 +1,12 @@
 mod app_uninstall;
 mod background;
+mod cloud_files;
 mod commands;
 mod dialogs;
 mod duplicate_files;
+mod file_actions;
 mod folder_sizes;
+mod full_disk_access;
 mod lifecycle;
 mod operation_log;
 mod quicklook;
@@ -23,16 +26,16 @@ use cardinal_sdk::EventWatcher;
 use commands::{
     LatestRequestSlot, MetadataSortRequest, NodeInfoRequest, SearchJob, SearchState,
     WatchConfigUpdate, activate_main_window, cancel_duplicate_scan, cancel_search, cancel_sort,
-    close_quicklook, copy_files_to_clipboard, find_duplicates, get_app_status, get_nodes_info,
-    get_sorted_view, hide_main_window, move_to_trash, normalize_watch_config, open_in_finder,
-    open_path, search, set_indexing_paused, set_tray_activation_policy, set_watch_config,
-    start_logic, toggle_main_window, toggle_quicklook, trigger_rescan, update_icon_viewport,
-    update_quicklook,
+    close_quicklook, copy_files_to_clipboard, delete_permanently, find_duplicates, get_app_status,
+    get_nodes_info, get_sorted_view, hide_main_window, move_to_trash, normalize_watch_config,
+    open_in_finder, open_path, search, set_indexing_paused, set_tray_activation_policy,
+    set_watch_config, start_logic, toggle_main_window, toggle_quicklook, trigger_rescan,
+    update_icon_viewport, update_quicklook,
 };
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded, unbounded};
 use lifecycle::{APP_QUIT, AppLifecycleState, EXIT_REQUESTED, emit_app_state, update_app_state};
 use once_cell::sync::OnceCell;
-use search_cache::{SearchCache, SlabIndex};
+use search_cache::SearchCache;
 use search_cancel::CancellationToken;
 use std::{
     path::{Path, PathBuf},
@@ -76,7 +79,7 @@ pub fn run() -> Result<()> {
     let (metadata_sort_tx, metadata_sort_rx) = bounded::<()>(1);
     let metadata_sort_pending = Arc::new(LatestRequestSlot::<MetadataSortRequest>::default());
     let metadata_sort_generation = Arc::new(AtomicU64::new(0));
-    let (icon_viewport_tx, icon_viewport_rx) = unbounded::<(u64, Vec<SlabIndex>)>();
+    let (icon_viewport_tx, icon_viewport_rx) = unbounded::<commands::IconViewport>();
     let (rescan_tx, rescan_rx) = unbounded::<CancellationToken>();
     let (watch_config_tx, watch_config_rx) = unbounded::<WatchConfigUpdate>();
     let (indexing_control_tx, indexing_control_rx) = unbounded::<bool>();
@@ -162,6 +165,7 @@ pub fn run() -> Result<()> {
             open_in_finder,
             open_path,
             move_to_trash,
+            delete_permanently,
             toggle_quicklook,
             close_quicklook,
             update_quicklook,
@@ -179,12 +183,22 @@ pub fn run() -> Result<()> {
             folder_sizes::get_size_listing,
             folder_sizes::get_size_suggestions,
             folder_sizes::get_volume_space,
+            folder_sizes::refresh_folder_sizes,
+            folder_sizes::list_cloud_folders,
+            folder_sizes::get_size_tree,
+            folder_sizes::set_size_maintenance_enabled,
+            folder_sizes::set_size_scan_fresh_minutes,
+            folder_sizes::get_unreadable_folders,
             app_uninstall::list_installed_apps,
             app_uninstall::analyze_app,
             app_uninstall::uninstall_app,
             app_uninstall::list_orphans,
             app_uninstall::remove_orphans,
             dialogs::confirm_dialog,
+            full_disk_access::check_full_disk_access,
+            file_actions::list_open_with_apps,
+            file_actions::open_with,
+            file_actions::evict_local_copies,
             dialogs::message_dialog,
             operation_log::get_operation_log,
             operation_log::get_operation_log_path,

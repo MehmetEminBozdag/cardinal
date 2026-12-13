@@ -1263,6 +1263,7 @@ name = "fswalk"
 version = "0.1.0"
 dependencies = [
  "enumn",
+ "libc",
  "memchr",
  "rayon",
  "serde",
