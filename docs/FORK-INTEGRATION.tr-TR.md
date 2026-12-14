@@ -2,7 +2,16 @@
 
 ## 14 Aralık 2026 yayını
 
-[Güncel Apple Silicon paketi · v0.1.24-fork.3](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) · [Sürüm notları](release-notes/0.1.24-fork.3.md#tr-tr)
+[Güncel Apple Silicon paketi · v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) · [Sürüm notları](release-notes/0.1.24-fork.4.md#tr-tr)
+
+v0.1.24-fork.4 ile gelenler:
+
+- Sağ tık menüsü açıkken yeniden sağ tıklayınca pencerenin kilitlenmesi düzeltildi.
+- Cardinal arka planda daha az işlemci ve bellek kullanıyor. İndeks daha seyrek kaydediliyor. Dosya olayları kaçırıldığında başlayan otomatik kurtarma düşük öncelikle çalışıyor ve bu sırada arama yapılabiliyor.
+- İndeks yeniden oluşturulunca sonuçlar yenileniyor, satırlar eski indeksteki kayıtları göstermiyor. Büyük sonuç listeleri daha az bellek kullanıyor.
+- `context_menu.rs` menüyü Tauri kaynak tablosundan alıp kilidi bıraktıktan sonra açar. `index_rebuilt` olayı, indeks değiştiğinde arayüzdeki satır kimliklerini geçersiz kılar. Önbellek dosyasının biçimi (v6) değişmedi.
+
+[v0.1.24-fork.3](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) ile gelenler:
 
 - macOS’ta tarama ve indeksleme hızlandı. Büyük sonuç listelerini boyuta, değiştirilme veya oluşturulma tarihine göre daha hızlı sıralayabilirsiniz.
 - Arama sonuçları otomatik yenilenebilir ve ölçülen klasör boyutlarını gösterebilir. Boyut birimlerini ve tarama sıklığını Tercihler’den ayarlayabilirsiniz.

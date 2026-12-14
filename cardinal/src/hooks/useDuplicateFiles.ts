@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { SlabIndex } from '../types/slab';
+import { ipcIds } from '../utils/searchResponse';
+import type { ResultIds } from '../types/slab';
 
 export type DuplicateStorage = 'apfsClone' | 'physicalCopy' | 'hardLink' | 'unknown';
 
@@ -21,7 +22,7 @@ const MAX_DUPLICATE_CANDIDATES = 20_000;
 
 export type DuplicateScanError = 'tooMany' | 'tooLarge' | 'failed';
 
-export function useDuplicateFiles(results: SlabIndex[], resultsVersion = 0) {
+export function useDuplicateFiles(results: ResultIds, resultsVersion = 0) {
   const [state, setState] = useState<'idle' | 'scanning' | 'ready' | 'error'>('idle');
   const [groups, setGroups] = useState<DuplicateGroup[]>([]);
   const [scannedFiles, setScannedFiles] = useState(0);
@@ -56,7 +57,9 @@ export function useDuplicateFiles(results: SlabIndex[], resultsVersion = 0) {
       return;
     }
     try {
-      const response = await invoke<DuplicateScanResponse>('find_duplicates', { results });
+      const response = await invoke<DuplicateScanResponse>('find_duplicates', {
+        results: ipcIds(results),
+      });
       if (requestId.current !== currentRequestId) return;
       if (response.cancelled) {
         setState('idle');

@@ -28,6 +28,7 @@ export type WindowDragDropEvent = TauriEvent<DragDropEvent>;
 const statusBarUpdateListeners = new Set<Listener<StatusBarUpdatePayload>>();
 const lifecycleStateListeners = new Set<Listener<AppLifecycleStatus>>();
 const quickLaunchListeners = new Set<Listener<void>>();
+const indexRebuiltListeners = new Set<Listener<void>>();
 const fsEventsBatchListeners = new Set<Listener<RecentEventPayload[]>>();
 const iconUpdateListeners = new Set<Listener<readonly IconUpdatePayload[]>>();
 const quickLookKeydownListeners = new Set<Listener<QuickLookKeydownPayload>>();
@@ -116,6 +117,9 @@ export const initializeTauriEventRuntime = (): Promise<void> => {
       }).catch((error) => {
         console.error('Failed to register quick_launch listener', error);
       }),
+      listen('index_rebuilt', () => emit(indexRebuiltListeners, undefined)).catch((error) => {
+        console.error('Failed to register index_rebuilt listener', error);
+      }),
       listen<RecentEventPayload[]>('fs_events_batch', (event) => {
         const payload = normalizeRecentEvents(event.payload);
         if (payload.length === 0) return;
@@ -171,6 +175,11 @@ export const subscribeLifecycleState = (listener: Listener<AppLifecycleStatus>):
 export const subscribeQuickLaunch = (listener: () => void): UnlistenFn => {
   void initializeTauriEventRuntime();
   return subscribe(quickLaunchListeners, listener);
+};
+
+export const subscribeIndexRebuilt = (listener: () => void): UnlistenFn => {
+  void initializeTauriEventRuntime();
+  return subscribe(indexRebuiltListeners, listener);
 };
 
 export const subscribeFSEventsBatch = (listener: Listener<RecentEventPayload[]>): UnlistenFn => {

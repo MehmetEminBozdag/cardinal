@@ -101,8 +101,13 @@ pub fn start(snapshot_path: PathBuf) {
             loop {
                 std::thread::sleep(PROCESS_INTERVAL);
                 maintenance_tick(&engine, &mut last_idle_attempt);
-                if !ACTIVITY.lock().allowed(Instant::now()) {
-                    continue;
+                {
+                    let activity = ACTIVITY.lock();
+                    if activity.maintenance == Some(Maintenance::Idle)
+                        || !activity.allowed(Instant::now())
+                    {
+                        continue;
+                    }
                 }
                 let status = engine.status();
                 if status.phase == Phase::Idle
@@ -173,7 +178,10 @@ fn set_maintenance(kind: Option<Maintenance>) {
 fn begin_maintenance(engine: &Arc<SizeEngine>, kind: Maintenance) -> bool {
     set_maintenance(Some(kind));
     let root = engine.root_path().unwrap_or_else(|| PathBuf::from("/"));
-    let started = engine.start_scan(root.clone());
+    let started = match kind {
+        Maintenance::Idle => engine.start_idle_scan(root.clone()),
+        Maintenance::Manual => engine.start_scan(root.clone()),
+    };
     info!(?kind, root = %root.display(), started, "folder size maintenance scan");
     started || engine.is_scanning()
 }
@@ -190,8 +198,11 @@ fn maintenance_tick(engine: &Arc<SizeEngine>, last_idle_attempt: &mut Option<Ins
             }
             return;
         }
-        // Apply what changed while scanning, then return to the normal (view-bound) gate.
-        engine.process_pending();
+        // Changes arriving during idle maintenance stay queued for the interactive
+        // view. Applying them here can start a second, parallel disk scan.
+        if kind == Maintenance::Manual {
+            engine.process_pending();
+        }
         set_maintenance(None);
         save_snapshot();
         return;

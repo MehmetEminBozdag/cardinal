@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { SortDirection, SortKey, SortState } from '../types/sort';
-import { decodeIndices } from '../utils/searchResponse';
-import type { SlabIndex } from '../types/slab';
+import { decodeIndices, ipcIds } from '../utils/searchResponse';
+import type { ResultIds, SlabIndex } from '../types/slab';
 
 const SORT_THRESHOLD_STORAGE_KEY = 'cardinal.sortThreshold';
 export const DEFAULT_SORTABLE_RESULT_THRESHOLD = 20000;
@@ -54,7 +54,7 @@ const persistSortThreshold = (value: number): void => {
 
 export type RemoteSortControls = {
   sortState: SortState;
-  displayedResults: SlabIndex[];
+  displayedResults: ResultIds;
   // Monotonic token for consumers that must invalidate when visible rows/order changes.
   displayedResultsVersion: number;
   sortThreshold: number;
@@ -70,7 +70,7 @@ export type RemoteSortControls = {
 };
 
 export const useRemoteSort = (
-  results: SlabIndex[],
+  results: ResultIds,
   resultsVersion: number,
   locale: string,
   formatDisabledTooltip: (limit: string) => string | null,
@@ -80,8 +80,8 @@ export const useRemoteSort = (
   const [sortState, setSortState] = useState<SortState>(null);
   const sizeRevision = sortState?.key === 'size' ? folderSizeRevision : undefined;
   const [sortedResults, setSortedResults] = useState<{
-    source: SlabIndex[];
-    ordered: SlabIndex[];
+    source: ResultIds;
+    ordered: ResultIds;
   } | null>(null);
   const [sortThreshold, setSortThresholdState] = useState<number>(() => readStoredSortThreshold());
   const [isSorting, setIsSorting] = useState(false);
@@ -162,7 +162,7 @@ export const useRemoteSort = (
     void (async () => {
       try {
         const sort = sizeRevision === undefined ? sortState : { ...sortState, folderSizes: true };
-        let ordered: SlabIndex[] | undefined;
+        let ordered: ResultIds | undefined;
         if (snapshotId !== undefined && FAST_METADATA_SORT_KEYS.has(sortState.key)) {
           try {
             const bytes = await invoke<ArrayBuffer>('get_sorted_view', {
@@ -177,7 +177,10 @@ export const useRemoteSort = (
             if (sortRequestRef.current !== requestId) return;
           }
         }
-        ordered ??= await invoke<SlabIndex[]>('get_sorted_view', { results, sort });
+        ordered ??= await invoke<SlabIndex[]>('get_sorted_view', {
+          results: ipcIds(results),
+          sort,
+        });
         if (sortRequestRef.current !== requestId) return;
         if (ordered.length !== results.length) {
           setSortState(null);

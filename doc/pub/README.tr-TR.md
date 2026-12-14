@@ -9,7 +9,7 @@ cd cardinal
 
 Görsel tür/tarih/boyut filtreleri, en yeniler, kayıtlı aramalar, favoriler, arama kapsamı açıklamaları, genişletilmiş menüler, doğrudan Çöp'e taşıma, APFS farkındalıklı kopya analizi ve WebKit arayüz kurtarması eklenmiştir.
 
-[Güncel Apple Silicon paketi · v0.1.24-fork.3 · 14 Aralık 2026](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) · [15 dilde sürüm notları](../../docs/release-notes/0.1.24-fork.3.md#tr-tr)
+[Güncel Apple Silicon paketi · v0.1.24-fork.4 · 14 Aralık 2026](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) · [15 dilde sürüm notları](../../docs/release-notes/0.1.24-fork.4.md#tr-tr)
 
 - macOS’ta tarama ve indeksleme hızlandı. Büyük sonuç listelerini boyuta, değiştirilme veya oluşturulma tarihine göre daha hızlı sıralayabilirsiniz.
 - Arama sonuçları otomatik yenilenebilir ve ölçülen klasör boyutlarını gösterebilir. Boyut birimlerini ve tarama sıklığını Tercihler’den ayarlayabilirsiniz.
@@ -22,7 +22,7 @@ Görsel tür/tarih/boyut filtreleri, en yeniler, kayıtlı aramalar, favoriler, 
 
 EminSet'in [`a4658a1`](https://github.com/EminSet/cardinal/commit/a4658a17ffabd708dda08508aee93789f3aeaa30) commitine kadarki eklemeleri alınmıştır; boyut taramasının etkinlik kontrolü ve regresyon testleri bunun üzerine eklenmiştir. Ayrıntılar ve doğrulama sınırları [değişiklik günlüğündedir](../../CHANGELOG.md).
 
-27 Kasım 2026 kontrolünde upstream `master` hâlâ `4c50734f` commitindedir; [PR #228](https://github.com/cardisoft/cardinal/pull/228) açıktır ve birleştirilmemiştir. `0.1.24` uygulamanın kendi içindeki sürüm numarasıdır; yeni fork paketini `v0.1.24-fork.3` etiketi ayırt eder. Birleştirme yapacak geliştirici için dal seçimi, kaynak haritası, veri/IPC sınırları ve test durumları [rehberde](../../docs/FORK-INTEGRATION.tr-TR.md) açıklanır.
+27 Kasım 2026 kontrolünde upstream `master` hâlâ `4c50734f` commitindedir; [PR #228](https://github.com/cardisoft/cardinal/pull/228) açıktır ve birleştirilmemiştir. `0.1.24` uygulamanın kendi içindeki sürüm numarasıdır; yeni fork paketini `v0.1.24-fork.4` etiketi ayırt eder. Birleştirme yapacak geliştirici için dal seçimi, kaynak haritası, veri/IPC sınırları ve test durumları [rehberde](../../docs/FORK-INTEGRATION.tr-TR.md) açıklanır.
 
 ---
 

@@ -184,17 +184,37 @@ pub fn scan_tree_partial(path: &Path, ctx: &ScanContext) -> Dir {
     in_scan_pool(|| scan_dir(path, name, ctx))
 }
 
+/// Called on the engine's dedicated, short-lived scan thread. Use the same
+/// accounting and cancellation checks without scheduling any Rayon work.
+pub(crate) fn scan_tree_idle(path: &Path, ctx: &ScanContext) -> Dir {
+    // SAFETY: this changes only the priority of the calling scan thread.
+    unsafe {
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_BACKGROUND, 0);
+    }
+    scan_dir_inner::<false>(path, path.to_string_lossy().into(), ctx)
+}
+
 /// Scans one directory and everything below it (in parallel).
 pub fn scan_dir(path: &Path, name: Box<str>, ctx: &ScanContext) -> Dir {
+    scan_dir_inner::<true>(path, name, ctx)
+}
+
+fn scan_dir_inner<const PARALLEL: bool>(path: &Path, name: Box<str>, ctx: &ScanContext) -> Dir {
     if ctx.is_cancelled() {
         return Dir::named(name);
     }
     let entries = read_entries(path, ctx);
-    let children: Vec<Dir> = entries
-        .subdirs
-        .par_iter()
-        .map(|sub| scan_dir(&path.join(&**sub), sub.clone(), ctx))
-        .collect();
+    let visit = |sub: &str| scan_dir_inner::<PARALLEL>(&path.join(sub), sub.into(), ctx);
+    let children: Vec<Dir> = if PARALLEL {
+        entries.subdirs.par_iter().map(|sub| visit(sub)).collect()
+    } else {
+        entries
+            .subdirs
+            .iter()
+            .take_while(|_| !ctx.is_cancelled())
+            .map(|sub| visit(sub))
+            .collect()
+    };
     let mut dir = Dir::from_entries(name, entries);
     dir.complete = !ctx.is_cancelled() && children.iter().all(|child| child.complete);
     dir.children = children;

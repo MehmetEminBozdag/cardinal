@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { VirtualListHandle } from '../components/VirtualList';
 import type { MarqueeRange } from './useMarqueeSelection';
 import type { NodeInfoResponse } from '../types/search';
-import type { SlabIndex } from '../types/slab';
+import type { ResultIds, SlabIndex } from '../types/slab';
 
 type RowSelectOptions = {
   isShift: boolean;
@@ -37,8 +37,8 @@ type SelectionSnapshot = {
 // Map row indexes from one result array to another by slab identity. Only the slabs that
 // back the given rows are looked up, and the scan stops as soon as every one is found.
 const remapRows = (
-  previous: readonly SlabIndex[],
-  next: readonly SlabIndex[],
+  previous: ResultIds,
+  next: ResultIds,
   rows: readonly number[],
 ): Map<number, number> => {
   const wanted = new Map<SlabIndex, number[]>();
@@ -85,7 +85,7 @@ const buildRange = (from: number, to: number): number[] => {
  * selection then follows the same files to their new rows.
  */
 export const useSelection = (
-  displayedResults: SlabIndex[],
+  displayedResults: ResultIds,
   resetVersion: number,
   virtualListRef: RefObject<VirtualListHandle | null>,
 ): SelectionController => {
@@ -233,7 +233,7 @@ export const useSelection = (
 
   // Follow the same files when the backing rows change without a reset (live refresh after a
   // filesystem change, or a re-sort). Files that disappeared simply drop out of the selection.
-  const previousResultsRef = useRef<SlabIndex[]>(displayedResults);
+  const previousResultsRef = useRef<ResultIds>(displayedResults);
   useEffect(() => {
     const previous = previousResultsRef.current;
     previousResultsRef.current = displayedResults;
@@ -275,10 +275,12 @@ export const useSelection = (
   // Rows outside the hydrated viewport (e.g. a shift-click or marquee range spanning thousands
   // of rows) have no cached path yet. Resolve those separately so actions such as Move to
   // Trash or Copy always operate on the full selection, not only on rows that happened to load.
+  // Cache by identity without retaining a previous multi-million-row IPC buffer.
+  const resultKey = useMemo(() => Symbol(), [displayedResults]);
   const [resolvedPaths, setResolvedPaths] = useState<{
-    results: SlabIndex[];
+    results: symbol;
     paths: Map<SlabIndex, string>;
-  }>(() => ({ results: displayedResults, paths: new Map() }));
+  }>(() => ({ results: resultKey, paths: new Map() }));
   const resolveRequestRef = useRef(0);
 
   useEffect(() => {
@@ -286,7 +288,7 @@ export const useSelection = (
     if (!list || selectedIndices.length === 0) {
       return;
     }
-    const known = resolvedPaths.results === displayedResults ? resolvedPaths.paths : null;
+    const known = resolvedPaths.results === resultKey ? resolvedPaths.paths : null;
     const missing: SlabIndex[] = [];
     selectedIndices.forEach((row) => {
       if (list.getItem(row)) return;
@@ -300,7 +302,7 @@ export const useSelection = (
 
     const requestId = resolveRequestRef.current + 1;
     resolveRequestRef.current = requestId;
-    const resultsAtRequest = displayedResults;
+    const resultsAtRequest = resultKey;
     void invoke<NodeInfoResponse[]>('get_nodes_info', { results: missing, includeIcons: false })
       .then((nodes) => {
         if (resolveRequestRef.current !== requestId) return;
@@ -317,14 +319,14 @@ export const useSelection = (
       .catch((error) => {
         console.error('Failed to resolve selected paths', error);
       });
-  }, [displayedResults, resolvedPaths, selectedIndices, virtualListRef]);
+  }, [displayedResults, resultKey, resolvedPaths, selectedIndices, virtualListRef]);
 
   const selectedPaths = useMemo(() => {
     const list = virtualListRef.current;
     if (!list) {
       return [];
     }
-    const resolved = resolvedPaths.results === displayedResults ? resolvedPaths.paths : null;
+    const resolved = resolvedPaths.results === resultKey ? resolvedPaths.paths : null;
     const paths: string[] = [];
     selectedIndices.forEach((index) => {
       const item = list.getItem(index);
@@ -337,7 +339,7 @@ export const useSelection = (
       if (path) paths.push(path);
     });
     return paths;
-  }, [displayedResults, resolvedPaths, selectedIndices, virtualListRef]);
+  }, [displayedResults, resultKey, resolvedPaths, selectedIndices, virtualListRef]);
 
   return {
     selectedIndices,

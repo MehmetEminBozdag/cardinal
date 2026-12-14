@@ -3,19 +3,19 @@ import type { MutableRefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { decodeSearchResponse } from '../utils/searchResponse';
 import { SEARCH_DEBOUNCE_MS } from '../constants';
-import { subscribeFSEventsBatch } from '../runtime/tauriEventRuntime';
+import { subscribeFSEventsBatch, subscribeIndexRebuilt } from '../runtime/tauriEventRuntime';
 import { getUserSettings } from '../utils/userSettings';
 import {
   SearchStatusCode,
   type AppLifecycleStatus,
   type SearchResponsePayload,
 } from '../types/ipc';
-import type { SlabIndex } from '../types/slab';
+import type { ResultIds } from '../types/slab';
 
 type SearchError = string | Error | null;
 
 type SearchState = {
-  results: SlabIndex[];
+  results: ResultIds;
   snapshotId?: number;
   // Bumps whenever `results` changes (user search or live refresh); resets row data caches.
   resultsVersion: number;
@@ -59,11 +59,12 @@ type SearchAction =
       payload: { scannedFiles: number; processedEvents: number; rescanErrors: number };
     }
   | { type: 'SEARCH_REQUEST'; payload: { immediate: boolean } }
+  | { type: 'INDEX_REBUILT' }
   | { type: 'SEARCH_LOADING_DELAY' }
   | {
       type: 'SEARCH_SUCCESS';
       payload: {
-        results: SlabIndex[];
+        results: ResultIds;
         snapshotId?: number;
         query: string;
         directoryQuery: string;
@@ -138,7 +139,7 @@ const cancelTimer = (timerRef: MutableRefObject<ReturnType<typeof setTimeout> | 
   }
 };
 
-const sameResults = (a: readonly SlabIndex[], b: readonly SlabIndex[]): boolean => {
+const sameResults = (a: ResultIds, b: ResultIds): boolean => {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let index = 0; index < a.length; index += 1) {
@@ -154,6 +155,7 @@ const sameTerms = (a: readonly string[], b: readonly string[]): boolean =>
 // refresh and never refresh more than once per interval.
 export const LIVE_REFRESH_DELAY_MS = 250;
 export const LIVE_REFRESH_MIN_INTERVAL_MS = 1000;
+const LIVE_REFRESH_MAX_INTERVAL_MS = 8000;
 
 // Keep reducer pure and colocated so useReducer stays predictable.
 function reducer(state: SearchState, action: SearchAction): SearchState {
@@ -164,6 +166,19 @@ function reducer(state: SearchState, action: SearchAction): SearchState {
         scannedFiles: action.payload.scannedFiles,
         processedEvents: action.payload.processedEvents,
         rescanErrors: action.payload.rescanErrors,
+      };
+    case 'INDEX_REBUILT':
+      return {
+        ...state,
+        results: [],
+        snapshotId: undefined,
+        resultsVersion: state.resultsVersion + 1,
+        viewResetVersion: state.viewResetVersion + 1,
+        resultCount: 0,
+        highlightTerms: [],
+        durationMs: null,
+        showLoadingUI: false,
+        searchError: null,
       };
     case 'SEARCH_REQUEST':
       return {
@@ -239,6 +254,12 @@ const searchParamOrNull = (value: string): string | null => (value.length > 0 ? 
 const activeDirectoryQuery = ({ directoryQuery, directoryScopeOpen }: SearchParams): string =>
   directoryScopeOpen ? directoryQuery : '';
 
+const canRefresh = () =>
+  typeof document === 'undefined' || (document.visibilityState !== 'hidden' && document.hasFocus());
+
+const hasLiveQuery = (search: SearchParams) =>
+  Boolean(search.query || search.filterQuery || activeDirectoryQuery(search));
+
 type UseFileSearchResult = {
   state: SearchState;
   searchParams: SearchParams;
@@ -275,7 +296,10 @@ export function useFileSearch(): UseFileSearchResult {
   const userSearchInFlightRef = useRef<number | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastRefreshAtRef = useRef(0);
+  const refreshIntervalRef = useRef(LIVE_REFRESH_MIN_INTERVAL_MS);
+  const refreshInFlightRef = useRef<number | null>(null);
   const refreshDeferredRef = useRef(false);
+  const indexRebuiltRef = useRef(false);
 
   const [searchParams, patchSearchParams] = useReducer(
     searchParamsReducer,
@@ -328,7 +352,9 @@ export function useFileSearch(): UseFileSearchResult {
 
   const handleSearch = useCallback(
     async (overrides: Partial<SearchParams> = {}, mode: { refresh?: boolean } = {}) => {
-      const refresh = mode.refresh === true;
+      // Slab IDs from a replaced index no longer identify the same files.
+      const refresh = mode.refresh === true && !indexRebuiltRef.current;
+      indexRebuiltRef.current = false;
       const nextSearch = { ...latestSearchRef.current, ...overrides };
       latestSearchRef.current = nextSearch;
       // the backend already has search version cancellation
@@ -342,7 +368,11 @@ export function useFileSearch(): UseFileSearchResult {
       const directoryQuery = activeDirectoryQuery(nextSearch);
       const startTs = performance.now();
       const isInitial = !hasInitialSearchRunRef.current;
-      if (!refresh) {
+      if (refresh) {
+        refreshInFlightRef.current = requestVersion;
+      } else {
+        refreshIntervalRef.current = LIVE_REFRESH_MIN_INTERVAL_MS;
+        lastRefreshAtRef.current = 0;
         userSearchInFlightRef.current = requestVersion;
       }
 
@@ -381,7 +411,7 @@ export function useFileSearch(): UseFileSearchResult {
           return;
         }
 
-        const searchResults = rawResults.results as SlabIndex[];
+        const searchResults = rawResults.results;
         const highlightTerms = Array.isArray(rawResults.highlights)
           ? rawResults.highlights.filter((term): term is string => typeof term === 'string')
           : [];
@@ -392,6 +422,14 @@ export function useFileSearch(): UseFileSearchResult {
 
         const endTs = performance.now();
         const duration = endTs - startTs;
+        if (refresh) {
+          // Sustained disk activity should not make a large query run continuously.
+          // Adapt to its actual cost without delaying user-initiated searches.
+          refreshIntervalRef.current = Math.min(
+            LIVE_REFRESH_MAX_INTERVAL_MS,
+            Math.max(LIVE_REFRESH_MIN_INTERVAL_MS, Math.ceil(duration * 20)),
+          );
+        }
 
         dispatch({
           type: 'SEARCH_SUCCESS',
@@ -430,6 +468,9 @@ export function useFileSearch(): UseFileSearchResult {
           },
         });
       } finally {
+        if (refreshInFlightRef.current === requestVersion) {
+          refreshInFlightRef.current = null;
+        }
         if (userSearchInFlightRef.current === requestVersion) {
           userSearchInFlightRef.current = null;
         }
@@ -511,24 +552,31 @@ export function useFileSearch(): UseFileSearchResult {
   // without the user editing the search text.
   const runLiveRefresh = useCallback(() => {
     refreshTimerRef.current = null;
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    refreshDeferredRef.current = false;
+    if (
+      !hasInitialSearchRunRef.current ||
+      !getUserSettings().liveSearchRefresh ||
+      !hasLiveQuery(latestSearchRef.current)
+    )
+      return;
+    if (!canRefresh()) {
       refreshDeferredRef.current = true;
       return;
     }
-    if (!hasInitialSearchRunRef.current) {
-      return;
-    }
-    const current = latestSearchRef.current;
-    if (!current.query && !current.filterQuery && !activeDirectoryQuery(current)) {
-      // The empty query lists the whole index; re-sending it on every change is too costly.
-      return;
-    }
-    if (debounceTimerRef.current || userSearchInFlightRef.current !== null) {
-      // The user's own search is about to land; it will reflect the latest index anyway.
+    if (
+      debounceTimerRef.current ||
+      userSearchInFlightRef.current !== null ||
+      refreshInFlightRef.current !== null
+    ) {
+      // An outstanding refresh must finish before issuing the next one.
       refreshTimerRef.current = setTimeout(runLiveRefresh, LIVE_REFRESH_DELAY_MS);
       return;
     }
-    refreshDeferredRef.current = false;
+    const remaining = refreshIntervalRef.current - (Date.now() - lastRefreshAtRef.current);
+    if (remaining > 0) {
+      refreshTimerRef.current = setTimeout(runLiveRefresh, remaining);
+      return;
+    }
     lastRefreshAtRef.current = Date.now();
     void handleSearch({}, { refresh: true });
   }, [handleSearch]);
@@ -537,27 +585,64 @@ export function useFileSearch(): UseFileSearchResult {
     if (refreshTimerRef.current || !getUserSettings().liveSearchRefresh) {
       return;
     }
+    // Don't wake WebKit on a timer for every batch when showing the full index.
+    if (!hasLiveQuery(latestSearchRef.current)) {
+      refreshDeferredRef.current = false;
+      return;
+    }
+    if (!canRefresh()) {
+      refreshDeferredRef.current = true;
+      return;
+    }
     const sinceLast = Date.now() - lastRefreshAtRef.current;
-    const delay = Math.max(LIVE_REFRESH_DELAY_MS, LIVE_REFRESH_MIN_INTERVAL_MS - sinceLast);
+    const delay = Math.max(LIVE_REFRESH_DELAY_MS, refreshIntervalRef.current - sinceLast);
     refreshTimerRef.current = setTimeout(runLiveRefresh, delay);
   }, [runLiveRefresh]);
 
   useEffect(() => {
-    const unsubscribe = subscribeFSEventsBatch(() => {
-      scheduleLiveRefresh();
+    const unsubscribe = subscribeFSEventsBatch(scheduleLiveRefresh);
+    const refreshRebuiltIndex = () => {
+      indexRebuiltRef.current = true;
+      refreshDeferredRef.current = false;
+      cancelTimer(refreshTimerRef);
+      // A pending user query will use the replacement index itself.
+      if (canRefresh() && !debounceTimerRef.current) void handleSearch();
+    };
+    const unsubscribeRebuilt = subscribeIndexRebuilt(() => {
+      // Invalidate outstanding searches immediately, even if the reload has to
+      // wait for focus or the next user query. Old IDs can refer to other files.
+      searchVersionRef.current++;
+      userSearchInFlightRef.current = null;
+      refreshInFlightRef.current = null;
+      cancelTimer(loadingDelayTimerRef);
+      dispatch({ type: 'INDEX_REBUILT' });
+      refreshRebuiltIndex();
     });
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && refreshDeferredRef.current) {
+      if (indexRebuiltRef.current && canRefresh()) {
+        refreshRebuiltIndex();
+        return;
+      }
+      if (!canRefresh() && refreshTimerRef.current) {
+        cancelTimer(refreshTimerRef);
+        refreshDeferredRef.current = true;
+      } else if (refreshDeferredRef.current && canRefresh()) {
         scheduleLiveRefresh();
       }
     };
+    // A visible window behind another app need not be marked hidden by WKWebView.
+    window.addEventListener('focus', handleVisibility);
+    window.addEventListener('blur', handleVisibility);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       unsubscribe();
+      unsubscribeRebuilt();
+      window.removeEventListener('focus', handleVisibility);
+      window.removeEventListener('blur', handleVisibility);
       document.removeEventListener('visibilitychange', handleVisibility);
       cancelTimer(refreshTimerRef);
     };
-  }, [scheduleLiveRefresh]);
+  }, [handleSearch, scheduleLiveRefresh]);
 
   const requestRescan = useCallback(async () => {
     await invoke('trigger_rescan');

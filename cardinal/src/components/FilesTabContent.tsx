@@ -7,7 +7,7 @@ import { VirtualList } from './VirtualList';
 import type { ColumnKey } from '../constants';
 import type { VirtualListHandle } from './VirtualList';
 import type { SearchResultItem } from '../types/search';
-import type { SlabIndex } from '../types/slab';
+import type { ResultIds } from '../types/slab';
 import type { SortKey, SortState } from '../types/sort';
 import type { MarqueeCallbacks } from '../hooks/useMarqueeSelection';
 
@@ -20,7 +20,7 @@ type FilesTabContentProps = {
   currentQuery: string;
   currentDirectoryQuery: string;
   virtualListRef: React.Ref<VirtualListHandle>;
-  results: SlabIndex[];
+  results: ResultIds;
   // Bumps when backend search results change; useDataLoader treats it as a data-cache reset.
   dataResultsVersion: number;
   // Bumps when visible ordering changes; VirtualList uses it for viewport-dependent refresh work.

@@ -64,9 +64,39 @@ impl SortedSlabIndices {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Serialize)]
+#[serde(transparent)]
 pub struct NameIndex {
     map: BTreeMap<&'static str, SortedSlabIndices>,
+}
+
+// The slab was decoded first and has already interned these names. Build
+// the live map directly, without a second BTreeMap of millions of boxed keys.
+impl<'de> Deserialize<'de> for NameIndex {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        struct Names;
+        impl<'de> serde::de::Visitor<'de> for Names {
+            type Value = NameIndex;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("file names mapped to sorted slab indices")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                mut entries: M,
+            ) -> Result<NameIndex, M::Error> {
+                let mut map = BTreeMap::new();
+                while let Some((name, indices)) =
+                    entries.next_entry::<String, SortedSlabIndices>()?
+                {
+                    map.insert(NAME_POOL.push(&name), indices);
+                }
+                Ok(NameIndex { map })
+            }
+        }
+        decoder.deserialize_map(Names)
+    }
 }
 
 impl NameIndex {
@@ -148,13 +178,6 @@ impl NameIndex {
 
     pub fn remove(&mut self, name: &str) -> Option<SortedSlabIndices> {
         self.map.remove(name)
-    }
-
-    pub(crate) fn as_persistent(&self) -> BTreeMap<Box<str>, SortedSlabIndices> {
-        self.map
-            .iter()
-            .map(|(name, indices)| ((*name).to_string().into_boxed_str(), indices.clone()))
-            .collect()
     }
 
     pub fn into_persistent(self) -> BTreeMap<Box<str>, SortedSlabIndices> {

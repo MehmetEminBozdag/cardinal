@@ -1,5 +1,4 @@
 use fswalk::NodeFileType;
-use rayon::prelude::*;
 use search_cache::{SearchResultNode, SlabIndex, SlabNodeMetadataCompact};
 use serde::Deserialize;
 use std::{cmp::Ordering as StdOrdering, collections::HashMap, path::Path};
@@ -65,46 +64,80 @@ pub(crate) fn sort_entries(entries: &mut [SortEntry], sort: &SortStatePayload) {
 /// in both directions, including missing timestamps and directory sentinels.
 pub(crate) fn sort_metadata_indices_cancellable(
     indices: &[SlabIndex],
-    metadata: &[SlabNodeMetadataCompact],
+    metadata: impl AsRef<[SlabNodeMetadataCompact]>,
     sort: &SortStatePayload,
     folder_sizes: &HashMap<SlabIndex, u64>,
     is_cancelled: impl Fn() -> bool,
 ) -> Option<Vec<SlabIndex>> {
+    // A timestamp fits in one word (zero is reserved for missing dates).
+    // Pack the ID in the low word to keep deterministic ties without allocating
+    // a second 64-bit word per row. Size keys still need all 64 signed bits.
+    if matches!(sort.key, SortKeyPayload::Mtime | SortKeyPayload::Ctime) {
+        return sort_keys(
+            indices,
+            metadata,
+            sort.direction,
+            is_cancelled,
+            |id, value| {
+                let timestamp = metadata_numeric(value, sort.key).max(0) as u64;
+                (timestamp << 32) | id.get() as u64
+            },
+            |key| SlabIndex::new(key as u32 as usize),
+        );
+    }
+    sort_keys(
+        indices,
+        metadata,
+        sort.direction,
+        is_cancelled,
+        |id, value| {
+            let mut key = metadata_numeric(value, sort.key);
+            if key == -1
+                && let Some(&size) = folder_sizes.get(&id)
+            {
+                key = size.min(i64::MAX as u64) as i64;
+            }
+            // Use three aligned words instead of a padded 16-byte (i64, u32).
+            ((key >> 32) as i32, key as u32, id)
+        },
+        |(_, _, id)| id,
+    )
+}
+
+fn sort_keys<K: Ord>(
+    indices: &[SlabIndex],
+    metadata: impl AsRef<[SlabNodeMetadataCompact]>,
+    direction: SortDirectionPayload,
+    is_cancelled: impl Fn() -> bool,
+    key: impl Fn(SlabIndex, &SlabNodeMetadataCompact) -> K,
+    id: impl Fn(K) -> SlabIndex,
+) -> Option<Vec<SlabIndex>> {
     const CHUNK: usize = 16_384;
-    assert_eq!(indices.len(), metadata.len());
+    assert_eq!(indices.len(), metadata.as_ref().len());
     let mut keys = Vec::with_capacity(indices.len());
-    for (ids, values) in indices.chunks(CHUNK).zip(metadata.chunks(CHUNK)) {
+    for (ids, values) in indices.chunks(CHUNK).zip(metadata.as_ref().chunks(CHUNK)) {
         if is_cancelled() {
             return None;
         }
-        keys.extend(ids.iter().zip(values).map(|(&id, value)| {
-            let key = metadata_numeric(value, sort.key);
-            let key = if key == -1 && !folder_sizes.is_empty() {
-                folder_sizes
-                    .get(&id)
-                    .map_or(key, |&size| size.min(i64::MAX as u64) as i64)
-            } else {
-                key
-            };
-            (key, id)
-        }));
+        keys.extend(
+            ids.iter()
+                .zip(values)
+                .map(|(&index, value)| key(index, value)),
+        );
     }
+    drop(metadata);
     if is_cancelled() {
         return None;
     }
-    // The comparator must stay total even if a newer request arrives mid-sort.
-    if keys.len() > CHUNK {
-        keys.par_sort_unstable();
-    } else {
-        keys.sort_unstable();
-    }
+    // A sort already runs off the main thread. Avoid waking every CPU core.
+    keys.sort_unstable();
     if is_cancelled() {
         return None;
     }
-    if matches!(sort.direction, SortDirectionPayload::Desc) {
+    if matches!(direction, SortDirectionPayload::Desc) {
         keys.reverse();
     }
-    Some(keys.into_iter().map(|(_, id)| id).collect())
+    Some(keys.into_iter().map(id).collect())
 }
 
 fn normalize_path(path: &Path) -> String {
@@ -284,7 +317,7 @@ mod tests {
             folder_sizes: true,
         };
         let sorted =
-            sort_metadata_indices_cancellable(&ids, &metadata, &sort, &sizes, || false).unwrap();
+            sort_metadata_indices_cancellable(&ids, metadata, &sort, &sizes, || false).unwrap();
         assert_eq!(sorted, [ids[1], ids[0], ids[3], ids[2]]);
     }
 
@@ -325,6 +358,39 @@ mod tests {
                 assert!(actual.iter().copied().eq(expected.iter().map(|x| x.0)));
                 expected.reverse();
             }
+        }
+    }
+
+    #[test]
+    fn compact_keys_preserve_large_values_and_missing_dates() {
+        let ids = [
+            SlabIndex::new(5),
+            SlabIndex::new(1),
+            SlabIndex::new(3),
+            SlabIndex::new(9),
+        ];
+        let values = [
+            metadata_with_dates(NodeFileType::File, 1 << 40, u32::MAX as u64, 1),
+            metadata_with_dates(NodeFileType::File, u32::MAX as u64, 1, u32::MAX as u64),
+            metadata_with_type(NodeFileType::Dir, 0),
+            SlabNodeMetadataCompact::unaccessible(),
+        ];
+        for key in [
+            SortKeyPayload::Size,
+            SortKeyPayload::Mtime,
+            SortKeyPayload::Ctime,
+        ] {
+            let sort = SortStatePayload {
+                key,
+                direction: SortDirectionPayload::Asc,
+                folder_sizes: false,
+            };
+            let mut expected: Vec<_> = ids.iter().copied().zip(values.iter()).collect();
+            expected.sort_unstable_by_key(|(id, value)| (metadata_numeric(value, key), *id));
+            let actual =
+                sort_metadata_indices_cancellable(&ids, values, &sort, &HashMap::new(), || false)
+                    .unwrap();
+            assert!(actual.iter().copied().eq(expected.iter().map(|x| x.0)));
         }
     }
 

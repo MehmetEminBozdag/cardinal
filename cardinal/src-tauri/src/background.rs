@@ -151,7 +151,7 @@ fn spawn_metadata_sort(
     rayon::spawn(move || {
         let ordered = crate::sort::sort_metadata_indices_cancellable(
             &results,
-            &metadata,
+            metadata,
             &sort,
             &folder_sizes,
             || active_generation.load(Ordering::Relaxed) != generation,
@@ -248,6 +248,7 @@ fn handle_watch_config_update(
         );
         *watch_root = next_watch_root;
         rebuild_required.store(true, Ordering::SeqCst);
+        let _ = app_handle.emit("index_rebuilt", ());
         update_app_state(app_handle, AppLifecycleState::Ready);
         info!("Deferred watch config rebuild until indexing resumes");
         return;
@@ -285,6 +286,8 @@ fn handle_watch_config_update(
 
     *cache = next_cache;
     *watch_root = next_watch_root.to_string();
+    // The UI's own refresh can reach the old cache first. Its row IDs are stale either way.
+    let _ = app_handle.emit("index_rebuilt", ());
     *event_watcher = if cache.is_noop() || indexing_paused.load(Ordering::SeqCst) {
         EventWatcher::noop()
     } else {
@@ -300,13 +303,6 @@ fn handle_watch_config_update(
     };
 }
 
-struct EventSnapshot {
-    path: PathBuf,
-    event_id: u64,
-    flag: EventFlag,
-    timestamp: i64,
-}
-
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct RecentEvent {
@@ -316,13 +312,34 @@ struct RecentEvent {
     timestamp: i64,
 }
 
+// macOS replays FSEvents from the saved cursor on launch. A window switch does
+// not invalidate that cursor. Only an initial or rebuilt index needs an early save.
+const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+fn checkpoint_due(snapshot: Option<(Instant, bool)>, now: Instant, pending_hide: &mut u8) -> bool {
+    let Some((saved_at, changed)) = snapshot else {
+        return true;
+    };
+    // Existing snapshots are refreshed only by the idle timer. Consume stale
+    // hide requests even at the boundary, before considering the interval.
+    *pending_hide = 0;
+    changed && now.saturating_duration_since(saved_at) >= CHECKPOINT_INTERVAL
+}
+
 fn handle_flush_tick(
     app_handle: &AppHandle,
     cache: &mut SearchCache,
     db_path: &Path,
     hide_flush_remaining_ticks: &mut u8,
 ) {
-    if load_app_state() != AppLifecycleState::Ready {
+    if load_app_state() != AppLifecycleState::Ready
+        || cache.is_noop()
+        || !checkpoint_due(
+            cache.snapshot_status(),
+            Instant::now(),
+            hide_flush_remaining_ticks,
+        )
+    {
         return;
     }
     let mut flush_search_cache = FlushSearchCache { cache, db_path };
@@ -337,53 +354,85 @@ fn handle_flush_tick(
     }
 }
 
+// Match the Events tab's retention limit. Do not queue JavaScript evaluations
+// for a suspended WebKit process or wake it for every status bar update.
+const RECENT_LIMIT: usize = 10_000;
+
+#[derive(Default)]
+struct EventFeed {
+    pending: std::collections::VecDeque<RecentEvent>,
+    foreground: bool,
+    wake: Option<Receiver<Instant>>,
+}
+
+impl EventFeed {
+    fn enqueue(&mut self, event: RecentEvent) {
+        if self.pending.len() == RECENT_LIMIT {
+            self.pending.pop_front();
+        }
+        self.pending.push_back(event);
+    }
+
+    // A single trailing notification for each window, including the last event
+    // of a burst. No polling timer when the window is inactive or the disk is idle.
+    fn schedule(&mut self) {
+        if self.foreground && self.wake.is_none() {
+            self.wake = Some(crossbeam_channel::after(Duration::from_secs(1)));
+        }
+    }
+
+    fn ready_batch(&mut self) -> Option<Vec<RecentEvent>> {
+        if !self.foreground || self.pending.is_empty() {
+            return None;
+        }
+        let mut batch: Vec<_> = self.pending.drain(..).collect();
+        batch.sort_unstable_by_key(|e| (e.timestamp, e.event_id));
+        Some(batch)
+    }
+
+    fn publish(&mut self, app_handle: &AppHandle, cache: &SearchCache, processed: usize) {
+        self.wake = None;
+        if self.foreground {
+            emit_status_bar_update(
+                app_handle,
+                cache.get_total_files(),
+                processed,
+                cache.rescan_count() as usize,
+            );
+            if let Some(batch) = self.ready_batch() {
+                let _ = app_handle.emit("fs_events_batch", batch);
+            }
+        }
+    }
+}
+
 fn handle_event_watcher_events(
     app_handle: &AppHandle,
     cache: &mut SearchCache,
     events: Vec<FsEvent>,
     history_ready: &mut bool,
     processed_events: &mut usize,
+    feed: &mut EventFeed,
 ) -> bool {
     *processed_events += events.len();
-
-    emit_status_bar_update(
-        app_handle,
-        cache.get_total_files(),
-        *processed_events,
-        cache.rescan_count() as usize,
-    );
-
-    let mut snapshots = Vec::with_capacity(events.len());
-    for event in events.iter() {
-        if event.flag == EventFlag::HistoryDone {
+    let timestamp = unix_timestamp_now();
+    for event in &events {
+        if event.flag.contains(EventFlag::HistoryDone) {
             *history_ready = true;
             update_app_state(app_handle, AppLifecycleState::Ready);
         } else if *history_ready {
-            snapshots.push(EventSnapshot {
-                path: event.path.clone(),
+            feed.enqueue(RecentEvent {
+                path: event.path.to_string_lossy().into_owned(),
                 event_id: event.id,
-                flag: event.flag,
-                timestamp: unix_timestamp_now(),
+                flag_bits: event.flag.bits(),
+                timestamp,
             });
         }
     }
 
     crate::folder_sizes::note_events(&events);
-    let handle_result = cache.handle_fs_events(events);
-    let needs_rescan = matches!(handle_result, Err(HandleFSEError::Rescan));
-    if needs_rescan {
-        info!("!!!!!!!!!! Rescan triggered !!!!!!!!");
-        emit_status_bar_update(
-            app_handle,
-            cache.get_total_files(),
-            *processed_events,
-            cache.rescan_count() as usize,
-        );
-    }
-
-    if *history_ready && !snapshots.is_empty() {
-        forward_new_events(app_handle, &snapshots);
-    }
+    let needs_rescan = matches!(cache.handle_fs_events(events), Err(HandleFSEError::Rescan));
+    feed.schedule();
     needs_rescan
 }
 
@@ -469,6 +518,115 @@ static ICON_POOL: Lazy<rayon::ThreadPool> = Lazy::new(|| {
 });
 static LATEST_ICON_REQUEST: AtomicU64 = AtomicU64::new(0);
 
+// Only automatic recovery runs here. A dropped FSEvents stream can otherwise
+// send a full-disk walk to every core while the window is in the background.
+static RECOVERY_POOL: Lazy<rayon::ThreadPool> = Lazy::new(|| {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .thread_name(|_| "index-recovery".into())
+        .start_handler(|_| {
+            // SAFETY: only changes the scheduling class of this dedicated worker.
+            unsafe {
+                libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_BACKGROUND, 0);
+            }
+        })
+        .build()
+        .expect("failed to build index recovery pool")
+});
+
+#[derive(Default)]
+struct RecoveryBudget {
+    checks: AtomicU64,
+    last_cpu_ns: AtomicU64,
+}
+
+impl RecoveryBudget {
+    fn yield_if_due(&self) {
+        if !self
+            .checks
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(64)
+        {
+            return;
+        }
+        // SAFETY: this reads the CPU time of the recovery thread only.
+        let mut time = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) } != 0 {
+            return;
+        }
+        let cpu_ns = time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64;
+        let last = self.last_cpu_ns.load(Ordering::Relaxed);
+        if last == 0 || cpu_ns.saturating_sub(last) >= 5_000_000 {
+            self.last_cpu_ns.store(cpu_ns, Ordering::Relaxed);
+            if last != 0 {
+                std::thread::sleep(Duration::from_millis(15));
+            }
+        }
+    }
+}
+
+struct Recovery {
+    result: Receiver<SearchCache>,
+    cancelled: Option<Arc<AtomicBool>>,
+    // The replacement must catch up with changes during its walk before use.
+    replaying: Option<SearchCache>,
+}
+
+impl Default for Recovery {
+    fn default() -> Self {
+        Self {
+            result: crossbeam_channel::never(),
+            cancelled: None,
+            replaying: None,
+        }
+    }
+}
+
+impl Recovery {
+    fn start(root: PathBuf, ignore: Box<[PathBuf]>, include: Box<[PathBuf]>) -> Self {
+        let (tx, result) = crossbeam_channel::bounded(1);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let stop = cancelled.clone();
+        RECOVERY_POOL.spawn(move || {
+            // Background QoS alone can still saturate a core. Yield between
+            // short bursts of CPU work, without charging time blocked on disk.
+            let budget = RecoveryBudget::default();
+            let walk = WalkData::new(&root, &ignore, &include, true, || {
+                budget.yield_if_due();
+                stop.load(Ordering::Relaxed) || APP_QUIT.load(Ordering::Relaxed)
+            });
+            if let Some(cache) = SearchCache::walk_fs_streaming(&walk, &APP_QUIT)
+                && !stop.load(Ordering::Relaxed)
+                && !APP_QUIT.load(Ordering::Relaxed)
+            {
+                let _ = tx.send(cache);
+            }
+        });
+        Self {
+            result,
+            cancelled: Some(cancelled),
+            replaying: None,
+        }
+    }
+
+    fn active(&self) -> bool {
+        self.cancelled.is_some() || self.replaying.is_some()
+    }
+}
+
+// Dropping the receiver also discards an already queued result, so an older
+// recovery can never overwrite a manual scan or a change of watched root.
+impl Drop for Recovery {
+    fn drop(&mut self) {
+        if let Some(cancelled) = &self.cancelled {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn run_background_event_loop(
     app_handle: &AppHandle,
@@ -497,7 +655,12 @@ pub fn run_background_event_loop(
     let mut processed_events = 0usize;
     let mut history_ready = load_app_state() == AppLifecycleState::Ready;
 
-    let mut window_is_foreground = true;
+    let mut recovery = Recovery::default();
+    let mut feed = EventFeed {
+        foreground: is_main_window_foreground(app_handle),
+        ..Default::default()
+    };
+    let no_notification = crossbeam_channel::never();
     let mut hide_flush_remaining_ticks: u8 = 0;
     // Hide flush is polled on a 10s ticker; idle flush shares the same tick.
     let flush_ticker = crossbeam_channel::tick(Duration::from_secs(10));
@@ -518,12 +681,21 @@ pub fn run_background_event_loop(
             recv(update_window_state_rx) -> _ => {
                 // Recompute foreground state on demand instead of mirroring events.
                 let new_foreground = is_main_window_foreground(app_handle);
-                if window_is_foreground && !new_foreground {
-                    hide_flush_remaining_ticks = 2; // allow 10~20s before running hide flush
+                if feed.foreground && !new_foreground {
+                    if cache.snapshot_status().is_none() {
+                        hide_flush_remaining_ticks = 2; // first checkpoint of a fresh scan
+                    } else {
+                        // Give the user time to come back without an idle save in between.
+                        search_activity::note_search_activity();
+                    }
                 } else if new_foreground {
                     hide_flush_remaining_ticks = 0;
                 }
-                window_is_foreground = new_foreground;
+                feed.foreground = new_foreground;
+                feed.publish(app_handle, &cache, processed_events);
+            }
+            recv(feed.wake.as_ref().unwrap_or(&no_notification)) -> _ => {
+                feed.publish(app_handle, &cache, processed_events);
             }
             recv(flush_ticker) -> _ => {
                 handle_flush_tick(
@@ -582,6 +754,10 @@ pub fn run_background_event_loop(
                     info!("Ignoring rescan request while indexing is paused");
                     continue;
                 }
+                if scan_cancellation_token.is_cancelled().is_none() {
+                    continue;
+                }
+                recovery = Recovery::default();
                 info!("Manual rescan requested");
                 perform_rescan(
                     app_handle,
@@ -596,6 +772,7 @@ pub fn run_background_event_loop(
                 );
             }
             recv(watch_config_rx) -> update => {
+                recovery = Recovery::default();
                 let next_update = update.expect("Watch config channel closed");
                 handle_watch_config_update(
                     app_handle,
@@ -616,11 +793,22 @@ pub fn run_background_event_loop(
                     continue;
                 }
                 if paused {
+                    if recovery.active() {
+                        recovery = Recovery::default();
+                        rebuild_required.store(true, Ordering::SeqCst);
+                    }
                     event_watcher = EventWatcher::noop();
                     update_app_state(app_handle, AppLifecycleState::Ready);
                     info!("Filesystem indexing paused");
                 } else {
-                    if cache.is_noop() || rebuild_required.swap(false, Ordering::SeqCst) {
+                    if rebuild_required.swap(false, Ordering::SeqCst) && !cache.is_noop() {
+                        update_app_state(app_handle, AppLifecycleState::Updating);
+                        recovery = Recovery::start(
+                            PathBuf::from(&watch_root), cache.ignore_paths(), cache.include_paths(),
+                        );
+                        continue;
+                    }
+                    if cache.is_noop() {
                         event_watcher = EventWatcher::noop();
                         update_app_state(app_handle, AppLifecycleState::Initializing);
                         reset_status_bar(app_handle);
@@ -639,18 +827,20 @@ pub fn run_background_event_loop(
                             info!("Index rebuild was cancelled while resuming");
                             continue;
                         };
-                        cache = rebuilt;
+                        // As with automatic recovery, publish only after HistoryDone.
+                        emit_status_bar_update(app_handle, rebuilt.get_total_files(), 0, 0);
+                        recovery.replaying = Some(rebuilt);
                         history_ready = false;
                         processed_events = 0;
-                        emit_status_bar_update(app_handle, cache.get_total_files(), 0, 0);
                     }
                     update_app_state(app_handle, AppLifecycleState::Updating);
+                    let target = recovery.replaying.as_mut().unwrap_or(&mut cache);
                     event_watcher = EventWatcher::spawn(
                         watch_root.to_string(),
-                        cache.last_event_id(),
+                        target.last_event_id(),
                         fse_latency_secs,
-                        cache.ignore_paths(),
-                        cache.include_paths(),
+                        target.ignore_paths(),
+                        target.include_paths(),
                     ).1;
                     info!("Filesystem indexing resumed");
                 }
@@ -659,24 +849,50 @@ pub fn run_background_event_loop(
                 let events = events.expect("Event stream closed");
                 let needs_rescan = handle_event_watcher_events(
                     app_handle,
-                    &mut cache,
+                    recovery.replaying.as_mut().unwrap_or(&mut cache),
                     events,
                     &mut history_ready,
                     &mut processed_events,
+                    &mut feed,
                 );
-                if needs_rescan && !indexing_paused.load(Ordering::SeqCst) {
-                    perform_rescan(
-                        app_handle,
-                        &mut cache,
-                        &mut event_watcher,
-                        &watch_root,
-                        fse_latency_secs,
-                        &mut history_ready,
-                        &mut processed_events,
-                        CancellationToken::new_scan(),
-                        &indexing_paused,
+                if needs_rescan {
+                    event_watcher = EventWatcher::noop();
+                    recovery.replaying = None;
+                    if indexing_paused.load(Ordering::SeqCst) {
+                        rebuild_required.store(true, Ordering::SeqCst);
+                        continue;
+                    }
+                    update_app_state(app_handle, AppLifecycleState::Updating);
+                    // Keep serving the old index until the replacement is complete.
+                    recovery = Recovery::start(
+                        PathBuf::from(&watch_root), cache.ignore_paths(), cache.include_paths(),
                     );
+                } else if history_ready && let Some(rebuilt) = recovery.replaying.take() {
+                    let old = std::mem::replace(&mut cache, rebuilt);
+                    RECOVERY_POOL.spawn(move || drop(old));
+                    emit_status_bar_update(app_handle, cache.get_total_files(), processed_events, 0);
+                    let _ = app_handle.emit("index_rebuilt", ());
                 }
+            }
+            recv(recovery.result) -> replacement => {
+                recovery = Recovery::default();
+                if indexing_paused.load(Ordering::SeqCst) {
+                    rebuild_required.store(true, Ordering::SeqCst);
+                    continue;
+                }
+                let Ok(mut replacement) = replacement else {
+                    // The worker only abandons its result on cancellation or shutdown.
+                    continue;
+                };
+                history_ready = false;
+                processed_events = 0;
+                // Replay from the cursor captured BEFORE the walk. Writes during
+                // recovery are therefore included without an unbounded event queue.
+                event_watcher = EventWatcher::spawn(
+                    watch_root.to_string(), replacement.last_event_id(), fse_latency_secs,
+                    replacement.ignore_paths(), replacement.include_paths(),
+                ).1;
+                recovery.replaying = Some(replacement);
             }
         }
     }
@@ -752,6 +968,8 @@ fn perform_rescan(
     let stopped = replacement.is_none();
     if let Some(replacement) = replacement {
         *cache = replacement;
+        // Row IDs shown by the UI belong to the replaced index.
+        let _ = app_handle.emit("index_rebuilt", ());
     }
 
     *event_watcher = if stopped || indexing_paused.load(Ordering::SeqCst) {
@@ -774,30 +992,6 @@ fn unix_timestamp_now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
-}
-
-fn forward_new_events(app_handle: &AppHandle, snapshots: &[EventSnapshot]) {
-    if snapshots.is_empty() {
-        return;
-    }
-
-    let mut ordered_events: Vec<&EventSnapshot> = snapshots.iter().collect();
-    ordered_events.sort_unstable_by(|a, b| {
-        a.timestamp
-            .cmp(&b.timestamp)
-            .then_with(|| a.event_id.cmp(&b.event_id))
-    });
-    let new_events: Vec<RecentEvent> = ordered_events
-        .into_iter()
-        .map(|event| RecentEvent {
-            path: event.path.to_string_lossy().into_owned(),
-            flag_bits: event.flag.bits(),
-            event_id: event.event_id,
-            timestamp: event.timestamp,
-        })
-        .collect();
-
-    let _ = app_handle.emit("fs_events_batch", new_events);
 }
 
 struct FlushSearchCache<'cache> {
@@ -880,6 +1074,66 @@ mod tests {
     use super::*;
 
     #[test]
+    fn inactive_event_feed_is_bounded_and_resumes_in_one_batch() {
+        let mut feed = EventFeed::default();
+        for id in 0..RECENT_LIMIT as u64 + 2 {
+            feed.enqueue(RecentEvent {
+                path: String::new(),
+                event_id: id,
+                timestamp: 10,
+                flag_bits: 0,
+            });
+        }
+        feed.schedule();
+        assert!(feed.wake.is_none());
+        assert!(feed.ready_batch().is_none());
+        assert_eq!(feed.pending.len(), RECENT_LIMIT);
+        feed.foreground = true;
+        feed.schedule();
+        let first = feed.wake.clone().unwrap();
+        feed.schedule();
+        assert!(feed.wake.as_ref().unwrap().same_channel(&first));
+        let batch = feed.ready_batch().unwrap();
+        assert_eq!(batch[0].event_id, 2);
+        assert_eq!(batch.last().unwrap().event_id, RECENT_LIMIT as u64 + 1);
+        assert!(feed.ready_batch().is_none());
+    }
+
+    #[test]
+    fn recovery_uses_one_worker_and_an_abandoned_result_is_never_installed() {
+        assert_eq!(RECOVERY_POOL.current_num_threads(), 1);
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::write(root.join("old.txt"), b"abc").unwrap();
+        let mut original = SearchCache::walk_fs(&root);
+        std::fs::write(root.join("new.txt"), b"def").unwrap();
+        let job = Recovery::start(root.clone(), Box::default(), Box::default());
+        assert!(job.active());
+        assert!(
+            original
+                .query_files("new.txt", CancellationToken::noop())
+                .unwrap()
+                .unwrap()
+                .is_empty()
+        );
+        let mut replacement = job.result.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(
+            replacement
+                .query_files("new.txt", CancellationToken::noop())
+                .unwrap()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(replacement.snapshot_status().is_none());
+        let job = Recovery::start(root, Box::default(), Box::default());
+        let cancelled = job.cancelled.clone().unwrap();
+        drop(job);
+        assert!(cancelled.load(Ordering::Relaxed));
+        assert!(!Recovery::default().active());
+    }
+
+    #[test]
     fn thumbnails_skip_cloud_folders_but_not_local_files() {
         let home = tempfile::tempdir().unwrap();
         let roots = crate::cloud_files::CloudRoots::for_home(Some(home.path()));
@@ -933,6 +1187,63 @@ mod tests {
         fn db_path(&self) -> &Path {
             Path::new("db")
         }
+    }
+
+    #[test]
+    fn window_switches_do_not_force_an_existing_snapshot_even_when_overdue() {
+        let start = Instant::now();
+        let mut pending = 2;
+        let mut cache = FakeCache::default();
+        for age in [10, 20, 300, 1800, 3600] {
+            if checkpoint_due(
+                Some((start, true)),
+                start + Duration::from_secs(age),
+                &mut pending,
+            ) {
+                start_flush_checks(|| false, || false, &mut cache, &mut pending);
+            }
+            assert_eq!(pending, 0);
+            assert_eq!(cache.flushes, 0);
+            pending = 1;
+        }
+    }
+
+    #[test]
+    fn changed_index_only_checkpoints_after_interval_and_search_idle() {
+        let start = Instant::now();
+        let due = start + CHECKPOINT_INTERVAL;
+        let mut pending = 0;
+        assert!(!checkpoint_due(Some((start, false)), due, &mut pending));
+        assert!(!checkpoint_due(
+            Some((start, true)),
+            due - Duration::from_secs(1),
+            &mut pending
+        ));
+        assert!(checkpoint_due(Some((start, true)), due, &mut pending));
+        let mut cache = FakeCache::default();
+        assert!(start_flush_checks(
+            || false,
+            || true,
+            &mut cache,
+            &mut pending
+        ));
+        assert_eq!(cache.flushes, 1);
+        assert!(!checkpoint_due(
+            Some((due, true)),
+            due + Duration::from_secs(300),
+            &mut pending
+        ));
+    }
+
+    #[test]
+    fn rebuilt_index_keeps_its_first_checkpoint() {
+        let mut pending = 2;
+        let mut cache = FakeCache::default();
+        for _ in 0..2 {
+            assert!(checkpoint_due(None, Instant::now(), &mut pending));
+            start_flush_checks(|| false, || false, &mut cache, &mut pending);
+        }
+        assert_eq!(cache.flushes, 1);
     }
 
     #[test]

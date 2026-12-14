@@ -2,6 +2,7 @@ mod app_uninstall;
 mod background;
 mod cloud_files;
 mod commands;
+mod context_menu;
 mod dialogs;
 mod duplicate_files;
 mod file_actions;
@@ -175,6 +176,7 @@ pub fn run() -> Result<()> {
             toggle_main_window,
             set_tray_activation_policy,
             copy_files_to_clipboard,
+            context_menu::popup_context_menu,
             renderer_watchdog::renderer_heartbeat,
             folder_sizes::get_size_status,
             folder_sizes::start_size_scan,

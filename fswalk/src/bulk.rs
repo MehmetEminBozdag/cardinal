@@ -7,7 +7,7 @@ use std::{
     fs::OpenOptions,
     num::NonZeroU64,
     os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 // Darwin sys/attr.h and sys/vnode.h.
@@ -84,6 +84,16 @@ pub(super) fn children<F: Fn() -> bool + Send + Sync>(
     data: &WalkData<'_, F>,
     check_paths: bool,
 ) -> Option<Vec<Node>> {
+    let (mut files, dirs) = read_level(path, data, check_paths)?;
+    files.par_extend(dirs.into_par_iter().filter_map(|child| walk(&child, data)));
+    Some(files)
+}
+
+pub(super) fn read_level<F: Fn() -> bool + Send + Sync>(
+    path: &Path,
+    data: &WalkData<'_, F>,
+    check_paths: bool,
+) -> Option<(Vec<Node>, Vec<PathBuf>)> {
     let dir = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
@@ -103,7 +113,7 @@ pub(super) fn children<F: Fn() -> bool + Send + Sync>(
     let mut buf = vec![0u8; 32 * 1024];
     loop {
         if data.is_cancelled() {
-            return Some(Vec::new());
+            return Some((Vec::new(), Vec::new()));
         }
         // SAFETY: fd lives for the call, attrs is initialized and the buffer
         // is writable up to the supplied length. All record reads are checked.
@@ -148,8 +158,7 @@ pub(super) fn children<F: Fn() -> bool + Send + Sync>(
     drop(buf);
     data.num_files
         .fetch_add(files.len(), std::sync::atomic::Ordering::Relaxed);
-    files.par_extend(dirs.into_par_iter().filter_map(|child| walk(&child, data)));
-    Some(files)
+    Some((files, dirs))
 }
 
 #[cfg(test)]

@@ -9,9 +9,14 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
 }));
 
+const rebuiltListeners = vi.hoisted(() => new Set<() => void>());
 const fsEventListeners = vi.hoisted(() => new Set<(payload: unknown) => void>());
 
 vi.mock('../../runtime/tauriEventRuntime', () => ({
+  subscribeIndexRebuilt: (listener: () => void) => {
+    rebuiltListeners.add(listener);
+    return () => rebuiltListeners.delete(listener);
+  },
   subscribeFSEventsBatch: (listener: (payload: unknown) => void) => {
     fsEventListeners.add(listener);
     return () => fsEventListeners.delete(listener);
@@ -268,6 +273,14 @@ describe('useFileSearch', () => {
   });
 
   describe('live refresh on filesystem changes', () => {
+    beforeEach(() => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     const countSearchCalls = () =>
       mockedInvoke.mock.calls.filter(([command]) => command === 'search').length;
 
@@ -292,6 +305,79 @@ describe('useFileSearch', () => {
       expect(result.current.state.resultsVersion).toBe(resultsVersion + 1);
       expect(result.current.state.viewResetVersion).toBe(viewResetVersion);
       expect(result.current.state.showLoadingUI).toBe(false);
+    });
+
+    it('avoids overlapping expensive live searches and keeps manual searches immediate', async () => {
+      mockSearchSuccess();
+      const { result } = await renderReadySearchHook();
+      act(() => result.current.queueSearch('report', { immediate: true }));
+      await waitFor(() => expect(result.current.state.currentQuery).toBe('report'));
+      const before = countSearchCalls();
+      vi.useFakeTimers();
+      try {
+        mockedInvoke.mockImplementationOnce(
+          () => new Promise((resolve) => setTimeout(() => resolve(searchResponse()), 1500)),
+        );
+        act(emitFSEvents);
+        await act(() => vi.advanceTimersByTimeAsync(300));
+        act(emitFSEvents);
+        await act(() => vi.advanceTimersByTimeAsync(4000));
+        expect(countSearchCalls()).toBe(before + 1);
+        await act(() => vi.advanceTimersByTimeAsync(4100));
+        expect(countSearchCalls()).toBe(before + 2);
+        await act(async () => result.current.queueSearch('other', { immediate: true }));
+        expect(countSearchCalls()).toBe(before + 3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('defers a pending refresh on blur and refreshes only once when focus returns', async () => {
+      mockSearchSuccess([1 as SlabIndex]);
+      const { result } = await renderReadySearchHook();
+      act(() => result.current.queueSearch('report', { immediate: true }));
+      await waitFor(() => expect(result.current.state.currentQuery).toBe('report'));
+      const before = countSearchCalls();
+      vi.useFakeTimers();
+      try {
+        act(() => {
+          emitFSEvents();
+          vi.mocked(document.hasFocus).mockReturnValue(false);
+          window.dispatchEvent(new Event('blur'));
+          emitFSEvents();
+          emitFSEvents();
+        });
+        await act(() => vi.advanceTimersByTimeAsync(10_000));
+        expect(countSearchCalls()).toBe(before);
+        act(() => {
+          vi.mocked(document.hasFocus).mockReturnValue(true);
+          window.dispatchEvent(new Event('focus'));
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await act(() => vi.advanceTimersByTimeAsync(2_000));
+        expect(countSearchCalls()).toBe(before + 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('reloads even an unfiltered list once after a hidden index replacement', async () => {
+      mockSearchSuccess([1 as SlabIndex]);
+      const { result } = await renderReadySearchHook();
+      const before = countSearchCalls();
+      const version = result.current.state.resultsVersion;
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      act(() => {
+        rebuiltListeners.forEach((listener) => listener());
+        emitFSEvents();
+      });
+      expect(countSearchCalls()).toBe(before);
+      expect(result.current.state.results).toEqual([]);
+      expect(result.current.state.resultsVersion).toBeGreaterThan(version);
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      act(() => window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(result.current.state.results).toEqual([1]));
+      expect(countSearchCalls()).toBe(before + 1);
     });
 
     it('coalesces a burst of events into one refresh and skips unchanged results', async () => {
@@ -387,7 +473,10 @@ describe('useFileSearch', () => {
       Promise.resolve(cmd === 'search' ? payload.buffer : 'Ready'),
     );
     const { result } = await renderReadySearchHook();
-    expect(result.current.state.results).toEqual([0, 0xfffffffe, 29]);
+    expect(result.current.state.results).toEqual(new Uint32Array([0, 0xfffffffe, 29]));
+    const ids = result.current.state.results;
+    if (!(ids instanceof Uint32Array)) throw new Error('Expected a binary view');
+    expect(ids.buffer).toBe(payload.buffer);
     expect(result.current.state.snapshotId).toBe(78);
     expect(result.current.state.highlightTerms).toEqual(['İş']);
   });

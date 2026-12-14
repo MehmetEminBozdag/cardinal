@@ -14,7 +14,7 @@ import Scrollbar from './Scrollbar';
 import { useDataLoader } from '../hooks/useDataLoader';
 import { useFrozenViewport } from '../hooks/useFrozenViewport';
 import type { SearchResultItem } from '../types/search';
-import type { SlabIndex } from '../types/slab';
+import type { ResultIds } from '../types/slab';
 import { useIconViewport } from '../hooks/useIconViewport';
 import { useMarqueeSelection } from '../hooks/useMarqueeSelection';
 import type { MarqueeCallbacks } from '../hooks/useMarqueeSelection';
@@ -27,7 +27,7 @@ export type VirtualListHandle = {
 };
 
 type VirtualListProps = {
-  results: SlabIndex[];
+  results: ResultIds;
   // Raw data version from search responses; resets useDataLoader's row cache.
   dataResultsVersion: number;
   // Visible ordering/version token; drives viewport/icon hydration refreshes and frozen-view

@@ -482,3 +482,19 @@ fn switching_to_an_unrelated_root_keeps_the_previous_tree_for_switching_back() {
     assert!(engine.process_pending() > 0);
     assert!(engine.status().total_size > one_size);
 }
+
+#[test]
+fn daily_idle_scan_respects_suspension_and_matches_interactive_totals() {
+    let (_tmp, root) = fixture();
+    let expected = scanned(&root).status();
+    let engine = Arc::new(SizeEngine::new(root.clone()));
+    engine.set_active(false);
+    assert!(!engine.start_idle_scan(root.clone()));
+    engine.set_active(true);
+    assert!(engine.start_idle_scan(root));
+    wait_ready(&engine);
+    let actual = engine.status();
+    assert_eq!(actual.phase, Phase::Ready);
+    assert_eq!(actual.total_size, expected.total_size);
+    assert_eq!(actual.scanned_files, expected.scanned_files);
+}

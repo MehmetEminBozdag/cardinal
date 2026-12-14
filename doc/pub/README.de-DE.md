@@ -1,10 +1,10 @@
-> **[Cardinal v0.1.24-fork.3](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) · Apple Silicon** · [Versionshinweise](../../docs/release-notes/0.1.24-fork.3.md#de-de) · [README](../../README.md)
+> **[Cardinal v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) · Apple Silicon** · [Versionshinweise](../../docs/release-notes/0.1.24-fork.4.md#de-de) · [README](../../README.md)
 >
 > - Scannen und Indizieren geht unter macOS schneller. Auch lange Ergebnislisten lassen sich schneller nach Größe, Änderungsdatum oder Erstellungsdatum sortieren.
 > - Suchergebnisse können sich automatisch aktualisieren und gemessene Ordnergrößen anzeigen. In den Einstellungen kannst du die Größeneinheiten und Scanoptionen festlegen.
 > - In der Spaltenansicht siehst du die Ordnergrößen. Du kannst prüfen, welche Ordner nicht gelesen werden konnten und wie viel Speicherplatz jeweils auf dem Mac und in der Cloud belegt ist.
 >
-> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) → MehmetEminBozdag/cardinal
+> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) → MehmetEminBozdag/cardinal
 
 <div align="center">
   <img src="../../cardinal/mac-icon_1024x1024.png" alt="Cardinal-Symbol" width="120" height="120">

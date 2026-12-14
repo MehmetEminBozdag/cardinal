@@ -1,10 +1,10 @@
-> **[Cardinal v0.1.24-fork.3](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) · Apple Silicon** · [रिलीज़ नोट्स](../../docs/release-notes/0.1.24-fork.3.md#hi-in) · [README](../../README.md)
+> **[Cardinal v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) · Apple Silicon** · [रिलीज़ नोट्स](../../docs/release-notes/0.1.24-fork.4.md#hi-in) · [README](../../README.md)
 >
 > - macOS पर स्कैनिंग और इंडेक्सिंग अब तेज़ हैं। नतीजों की लंबी सूचियों को आकार, बदलाव की तारीख या बनाए जाने की तारीख के अनुसार क्रमबद्ध करने में भी कम समय लगता है।
 > - खोज के नतीजे अपने आप अपडेट हो सकते हैं और उनमें फ़ोल्डरों का मापा गया आकार दिख सकता है। सेटिंग्स में आकार की इकाइयाँ और स्कैन के विकल्प चुनें।
 > - कॉलम दृश्य में फ़ोल्डरों का आकार दिखता है। जिन फ़ोल्डरों को पढ़ा नहीं जा सका, उनकी सूची देखें और जानें कि स्थानीय डिस्क और क्लाउड में अलग-अलग कितनी जगह इस्तेमाल हो रही है।
 >
-> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) → MehmetEminBozdag/cardinal
+> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) → MehmetEminBozdag/cardinal
 
 <div align="center">
   <img src="../../cardinal/mac-icon_1024x1024.png" alt="Cardinal आइकन" width="120" height="120">

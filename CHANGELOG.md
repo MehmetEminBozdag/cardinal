@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.24-fork.4 — 2026-12-14
+
+- Fix a deadlock when a second context menu was requested while AppKit was tracking the first. The menu leaves the Tauri resource table before it opens, and only one menu is prepared at a time.
+- Save an existing index only after changes, at least 30 minutes since the last save and an idle search period. Write it in one thread without copying the name map. The cache format is unchanged.
+- Recover from dropped file events on one low-priority worker. The old index stays searchable until the replacement has caught up. Daily idle size scans also use a single low-priority thread.
+- Queue file events while the window is inactive, with a limit of 10,000. Slow down live refresh for expensive queries.
+- Reload results whenever the index is replaced, including manual rescans and changes to the watched folder. Previously, visible rows could keep IDs from the old index.
+- Read result IDs directly from the binary response and limit the row cache.
+- See [localized notes](docs/release-notes/0.1.24-fork.4.md). Apple Silicon DMG with an ad-hoc app signature and no Apple notarization. The app still reports native version `0.1.24`.
+
 ## v0.1.24-fork.3 — 2026-12-14
 
 - Collect size and dates during initial indexing and rescans. Use bulk macOS directory reads where supported, retaining the portable fallback. Reduce repeated name lookups.

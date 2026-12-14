@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { SlabIndex } from '../../types/slab';
+import { decodeIndices } from '../../utils/searchResponse';
 import { useIconViewport } from '../useIconViewport';
 import type { DataLoaderCache } from '../useDataLoader';
 
@@ -14,7 +14,7 @@ afterEach(() => {
 
 it('refreshes unchanged ranges after sorting and reuses only icons still in the cache', () => {
   vi.useFakeTimers();
-  const results = [11, 12, 13] as SlabIndex[];
+  const results = decodeIndices(new Uint32Array([11, 12, 13]).buffer);
   const cache: DataLoaderCache = new Map([[results[1], { path: '/a', icon: 'type' }]]);
   const { rerender, unmount } = renderHook(
     ({ version, cache }) =>

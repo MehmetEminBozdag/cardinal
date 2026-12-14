@@ -237,9 +237,9 @@ fn covers(
     }
     let now = now_secs();
     if needs_cloud {
-        cloud_scans
-            .iter()
-            .any(|(scanned, at)| path.starts_with(scanned) && now.saturating_sub(*at) < max_age_secs)
+        cloud_scans.iter().any(|(scanned, at)| {
+            path.starts_with(scanned) && now.saturating_sub(*at) < max_age_secs
+        })
     } else {
         now.saturating_sub(measured_at(tree, cloud_scans, path)) < max_age_secs
     }
@@ -436,7 +436,21 @@ impl SizeEngine {
         self.start_scan_with(path, true)
     }
 
+    /// Automatic maintenance must never claim the interactive scan pool.
+    pub fn start_idle_scan(self: &Arc<Self>, path: PathBuf) -> bool {
+        self.launch_scan(path, false, scan::scan_tree_idle)
+    }
+
     fn start_scan_with(self: &Arc<Self>, path: PathBuf, materialize_cloud: bool) -> bool {
+        self.launch_scan(path, materialize_cloud, scan::scan_tree_partial)
+    }
+
+    fn launch_scan(
+        self: &Arc<Self>,
+        path: PathBuf,
+        materialize_cloud: bool,
+        scan_tree: fn(&Path, &ScanContext) -> Dir,
+    ) -> bool {
         // A refresh inside a folder measured by a cloud scan stays a cloud scan, so its cloud
         // sizes are not lost.
         let materialize_cloud = materialize_cloud
@@ -474,7 +488,7 @@ impl SizeEngine {
         let engine = Arc::clone(self);
         std::thread::Builder::new()
             .name("folder-size-scan".into())
-            .spawn(move || engine.run_scan(path, ctx))
+            .spawn(move || engine.run_scan(path, ctx, scan_tree))
             .is_ok()
     }
 
@@ -499,9 +513,14 @@ impl SizeEngine {
         self.start_scan_with(path, materialize_cloud)
     }
 
-    fn run_scan(&self, path: PathBuf, ctx: Arc<ScanContext>) {
+    fn run_scan(
+        &self,
+        path: PathBuf,
+        ctx: Arc<ScanContext>,
+        scan_tree: fn(&Path, &ScanContext) -> Dir,
+    ) {
         let started = Instant::now();
-        let result = scan::scan_tree_partial(&path, &ctx);
+        let result = scan_tree(&path, &ctx);
         let elapsed = started.elapsed().as_millis() as u64;
         let mut st = self.state.lock();
         let running = st.running.take();
@@ -535,7 +554,8 @@ impl SizeEngine {
         };
         if in_tree {
             st.tree.as_mut().unwrap().replace(&path, fresh);
-            st.cloud_scans.retain(|scanned, _| !scanned.starts_with(&path));
+            st.cloud_scans
+                .retain(|scanned, _| !scanned.starts_with(&path));
         } else {
             let old = st.tree.replace(SizeTree {
                 root_path: path.clone(),
@@ -573,7 +593,11 @@ impl SizeEngine {
             }
         }
         // A tree that now covers the shelved one makes it redundant.
-        if st.shelf.as_ref().is_some_and(|s| s.tree.root_path.starts_with(&path)) {
+        if st
+            .shelf
+            .as_ref()
+            .is_some_and(|s| s.tree.root_path.starts_with(&path))
+        {
             st.shelf = None;
         }
         // Changes recorded before the scan started are now reflected in the tree.
@@ -599,7 +623,8 @@ impl SizeEngine {
     fn merge_stopped_scan(st: &mut State, path: PathBuf, partial: Dir) {
         let mut partial = partial;
         // What a stopped scan measured is not a complete cloud measurement.
-        st.cloud_scans.retain(|scanned, _| !scanned.starts_with(&path));
+        st.cloud_scans
+            .retain(|scanned, _| !scanned.starts_with(&path));
         match st.tree.as_mut() {
             // Stopped inside the current tree: refresh what was finished, keep the rest.
             Some(tree) if tree.contains_dir(&path) => {

@@ -185,6 +185,13 @@ impl<'w, F: Fn() -> bool> WalkData<'w, F> {
         }
     }
 
+    fn check_paths(&self, path: &Path) -> bool {
+        // Outside every ignored subtree no include override can change the decision.
+        self.ignore_directories
+            .iter()
+            .any(|rule| path.starts_with(rule) || rule.starts_with(path))
+    }
+
     fn should_ignore(&self, path: &Path) -> bool {
         should_ignore_path(path, self.ignore_directories, self.include_paths)
     }
@@ -211,38 +218,141 @@ pub fn walk_it_without_root_chain<F: Fn() -> bool + Send + Sync>(
 /// Note: if the root path is missing or inaccessible, it will still return
 /// `Some(Node)` with empty children and None metadata.
 pub fn walk_it<F: Fn() -> bool + Send + Sync>(walk_data: &WalkData<'_, F>) -> Option<Node> {
-    walk(walk_data.root_path, walk_data).map(|node_tree| {
-        if let Some(parent) = walk_data.root_path.parent() {
-            let mut path = PathBuf::from(parent);
-            let mut node = Node {
-                children: vec![node_tree],
-                name: path
-                    .iter()
-                    .next_back()
-                    .expect("at least one parent segment in root path")
-                    .to_string_lossy()
-                    .into_owned()
-                    .into_boxed_str(),
-                metadata: metadata_of_path(&path).map(NodeMetadata::from),
-            };
-            while path.pop() {
-                node = Node {
-                    children: vec![node],
+    let mut node = walk(walk_data.root_path, walk_data)?;
+    for parent in walk_data.root_path.ancestors().skip(1) {
+        node = Node {
+            children: vec![node],
+            ..ancestor(parent)
+        };
+    }
+    Some(node)
+}
+
+fn ancestor(path: &Path) -> Node {
+    Node {
+        children: Vec::new(),
+        name: path
+            .iter()
+            .next_back()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+            .into_boxed_str(),
+        metadata: metadata_of_path(path).map(NodeMetadata::from),
+    }
+}
+
+enum Entry {
+    File(Node),
+    // Keep the original path even when the indexed display name is lossy.
+    Descend(PathBuf),
+}
+
+impl Entry {
+    fn name(&self) -> std::borrow::Cow<'_, str> {
+        match self {
+            Self::File(node) => std::borrow::Cow::Borrowed(&node.name),
+            Self::Descend(path) => path.file_name().unwrap_or_default().to_string_lossy(),
+        }
+    }
+}
+
+fn read_level<F: Fn() -> bool + Send + Sync>(path: &Path, data: &WalkData<'_, F>) -> Vec<Entry> {
+    let check_paths = data.check_paths(path);
+    #[cfg(target_os = "macos")]
+    if data.need_metadata
+        && let Some((files, dirs)) = bulk::read_level(path, data, check_paths)
+    {
+        return files
+            .into_iter()
+            .map(Entry::File)
+            .chain(dirs.into_iter().map(Entry::Descend))
+            .collect();
+    }
+    let Ok(entries) = fs::read_dir(path) else {
+        return Vec::new();
+    };
+    entries
+        .take_while(|_| !data.is_cancelled())
+        .filter_map(|entry| portable_entry(entry.ok()?, data, check_paths))
+        .collect()
+}
+
+/// Visit the same sorted preorder as walk_it, with no intermediate subtree.
+/// The callback returns the handle passed to its children as their parent.
+pub fn walk_streaming<F: Fn() -> bool + Send + Sync, T: Copy>(
+    data: &WalkData<'_, F>,
+    mut visit: impl FnMut(Option<T>, &Node) -> T,
+) -> Option<T> {
+    let mut root = None;
+    let mut parent = None;
+    for path in data
+        .root_path
+        .ancestors()
+        .skip(1)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        if data.is_cancelled() {
+            return None;
+        }
+        let id = visit(parent, &ancestor(path));
+        root.get_or_insert(id);
+        parent = Some(id);
+    }
+    let subtree = walk_subtree_streaming(data, parent, visit)?;
+    Some(root.unwrap_or(subtree))
+}
+
+/// Single-worker subtree traversal for incremental updates. The existing
+/// parent is already indexed, so never synthesize ancestors a second time.
+pub fn walk_subtree_streaming<F: Fn() -> bool + Send + Sync, T: Copy>(
+    data: &WalkData<'_, F>,
+    parent: Option<T>,
+    mut visit: impl FnMut(Option<T>, &Node) -> T,
+) -> Option<T> {
+    let mut root = None;
+    let mut pending = vec![(parent, Entry::Descend(data.root_path.to_owned()))];
+    while let Some((parent, entry)) = pending.pop() {
+        if data.is_cancelled() {
+            return None;
+        }
+        match entry {
+            Entry::File(node) => {
+                visit(parent, &node);
+            }
+            Entry::Descend(path) => {
+                // Recheck at descent so a symlink replacing a directory is a leaf.
+                let metadata = metadata_of_path(&path);
+                let is_dir = metadata.as_ref().is_some_and(Metadata::is_dir);
+                let node = Node {
                     name: path
-                        .iter()
-                        .next_back()
-                        .expect("at least one parent segment in root path")
+                        .file_name()
+                        .unwrap_or_default()
                         .to_string_lossy()
                         .into_owned()
                         .into_boxed_str(),
-                    metadata: metadata_of_path(&path).map(NodeMetadata::from),
+                    metadata: metadata.map(NodeMetadata::from),
+                    children: Vec::new(),
                 };
+                let id = visit(parent, &node);
+                root.get_or_insert(id);
+                if is_dir {
+                    data.num_dirs.fetch_add(1, Ordering::Relaxed);
+                    let mut children = read_level(&path, data);
+                    if data.is_cancelled() {
+                        return None;
+                    }
+                    children.sort_unstable_by(|a, b| a.name().cmp(&b.name()));
+                    pending.extend(children.into_iter().rev().map(|entry| (Some(id), entry)));
+                } else {
+                    data.num_files.fetch_add(1, Ordering::Relaxed);
+                }
             }
-            node
-        } else {
-            node_tree
         }
-    })
+    }
+    root.filter(|_| !data.is_cancelled())
 }
 
 /// Note: this function will create a Node for the given path even if it's
@@ -254,11 +364,7 @@ fn walk<F: Fn() -> bool + Send + Sync>(path: &Path, walk_data: &WalkData<'_, F>)
     let metadata = metadata_of_path(path);
     let children = if metadata.as_ref().is_some_and(Metadata::is_dir) {
         walk_data.num_dirs.fetch_add(1, Ordering::Relaxed);
-        // Outside every ignored subtree no include override can change the decision.
-        let check_paths = walk_data
-            .ignore_directories
-            .iter()
-            .any(|rule| path.starts_with(rule) || rule.starts_with(path));
+        let check_paths = walk_data.check_paths(path);
         #[cfg(target_os = "macos")]
         let bulk = walk_data
             .need_metadata
@@ -287,6 +393,35 @@ fn walk<F: Fn() -> bool + Send + Sync>(path: &Path, walk_data: &WalkData<'_, F>)
     })
 }
 
+fn portable_entry<F: Fn() -> bool>(
+    entry: fs::DirEntry,
+    walk_data: &WalkData<'_, F>,
+    check_paths: bool,
+) -> Option<Entry> {
+    let path = check_paths.then(|| entry.path());
+    if path.as_ref().is_some_and(|p| walk_data.should_ignore(p)) {
+        return None;
+    }
+    if entry.file_type().ok()?.is_dir() {
+        return Some(Entry::Descend(path.unwrap_or_else(|| entry.path())));
+    }
+    walk_data.num_files.fetch_add(1, Ordering::Relaxed);
+    Some(Entry::File(Node {
+        children: Vec::new(),
+        name: entry
+            .file_name()
+            .to_string_lossy()
+            .into_owned()
+            .into_boxed_str(),
+        // DirEntry::metadata does not follow symlinks.
+        metadata: walk_data
+            .need_metadata
+            .then(|| entry.metadata().ok())
+            .flatten()
+            .map(NodeMetadata::from),
+    }))
+}
+
 fn portable_children<F: Fn() -> bool + Send + Sync>(
     path: &Path,
     walk_data: &WalkData<'_, F>,
@@ -305,28 +440,10 @@ fn portable_children<F: Fn() -> bool + Send + Sync>(
                 if walk_data.is_cancelled() {
                     return None;
                 }
-                let path = check_paths.then(|| entry.path());
-                if path.as_ref().is_some_and(|p| walk_data.should_ignore(p)) {
-                    return None;
+                match portable_entry(entry, walk_data, check_paths)? {
+                    Entry::File(file) => Some(file),
+                    Entry::Descend(path) => walk(&path, walk_data),
                 }
-                if entry.file_type().ok()?.is_dir() {
-                    return walk(&path.unwrap_or_else(|| entry.path()), walk_data);
-                }
-                walk_data.num_files.fetch_add(1, Ordering::Relaxed);
-                Some(Node {
-                    children: Vec::new(),
-                    name: entry
-                        .file_name()
-                        .to_string_lossy()
-                        .into_owned()
-                        .into_boxed_str(),
-                    // DirEntry::metadata does not follow symlinks.
-                    metadata: walk_data
-                        .need_metadata
-                        .then(|| entry.metadata().ok())
-                        .flatten()
-                        .map(NodeMetadata::from),
-                })
             });
             children.par_extend(nodes);
             if walk_data.is_cancelled() {

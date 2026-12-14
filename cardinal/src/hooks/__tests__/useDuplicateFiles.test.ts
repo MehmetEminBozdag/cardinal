@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDuplicateFiles } from '../useDuplicateFiles';
+import { decodeIndices } from '../../utils/searchResponse';
 import type { SlabIndex } from '../../types/slab';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -17,7 +18,7 @@ describe('useDuplicateFiles', () => {
       cancelled: false,
       groups: [],
     });
-    const results = [11, 22] as SlabIndex[];
+    const results = decodeIndices(new Uint32Array([11, 22]).buffer);
     const { result } = renderHook(() => useDuplicateFiles(results));
 
     expect(invoke).not.toHaveBeenCalled();

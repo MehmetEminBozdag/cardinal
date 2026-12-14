@@ -2,15 +2,13 @@ use crate::{
     FileNodes, NameIndex, SearchOptions, SearchResultNode, SlabIndex, SlabNode,
     SlabNodeMetadataCompact, State, ThinSlab,
     highlight::derive_highlight_terms,
-    persistent::{PersistentStorage, read_cache_from_file, write_cache_to_file},
+    persistent::{PersistentStorage, decode_cache, write_cache_to_file},
     query_preprocessor::{expand_query_home_dirs, strip_query_quotes},
 };
 use anyhow::{Context, Result, anyhow};
 use cardinal_sdk::{EventFlag, FsEvent, ScanType, current_event_id};
 use cardinal_syntax::{Expr, Filter, FilterKind, Term, optimize_query, parse_query};
-use fswalk::{
-    Node, NodeMetadata, WalkData, should_ignore_path, walk_it, walk_it_without_root_chain,
-};
+use fswalk::{Node, NodeMetadata, WalkData, should_ignore_path, walk_it};
 use hashbrown::HashSet;
 use namepool::NamePool;
 use rayon::prelude::*;
@@ -25,7 +23,6 @@ use std::{
     },
     time::Instant,
 };
-use thin_vec::ThinVec;
 use tracing::{debug, info};
 use typed_num::Num;
 use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick, is_nfd_quick};
@@ -36,6 +33,8 @@ static NEVER_STOPPED: AtomicBool = AtomicBool::new(false);
 pub struct SearchCache {
     pub(crate) file_nodes: FileNodes,
     last_event_id: u64,
+    // Local checkpoint state only; never change the on-disk layout.
+    last_snapshot: Option<(Instant, bool)>,
     rescan_count: u64,
     pub(crate) name_index: NameIndex,
     stop: &'static AtomicBool,
@@ -140,7 +139,7 @@ impl SearchCache {
         current_include_paths: &Vec<PathBuf>,
         cancel: &'static AtomicBool,
     ) -> Result<Self> {
-        read_cache_from_file(cache_path)
+        decode_cache::<NameIndex>(cache_path)
             .and_then(|x| {
                 (x.path == path)
                     .then_some(())
@@ -189,10 +188,19 @@ impl SearchCache {
                      last_event_id,
                      rescan_count,
                  }| {
-                    // name pool construction speed is fast enough that caching it doesn't worth it.
-                    let name_index = NameIndex::construct_name_pool(name_index);
                     let slab = FileNodes::new(path, ignore_paths, include_paths, slab, slab_root);
-                    Self::new(slab, last_event_id, rescan_count, name_index, cancel)
+                    let mut cache =
+                        Self::new(slab, last_event_id, rescan_count, name_index, cancel);
+                    // Short sessions must not keep postponing a necessary save.
+                    let now = Instant::now();
+                    let saved = std::fs::metadata(cache_path)
+                        .and_then(|meta| meta.modified())
+                        .ok()
+                        .and_then(|modified| modified.elapsed().ok())
+                        .and_then(|age| now.checked_sub(age))
+                        .unwrap_or(now);
+                    cache.last_snapshot = Some((saved, false));
+                    cache
                 },
             )
     }
@@ -275,6 +283,35 @@ impl SearchCache {
         Some(Self::new(slab, last_event_id, 0, name_index, cancel))
     }
 
+    /// Single-worker recovery keeps the old index searchable. Insert sorted
+    /// entries as they arrive to avoid retaining a third, full filesystem tree.
+    pub fn walk_fs_streaming<F>(
+        walk_data: &WalkData<'_, F>,
+        cancel: &'static AtomicBool,
+    ) -> Option<Self>
+    where
+        F: Fn() -> bool + Send + Sync,
+    {
+        let last_event_id = current_event_id();
+        let mut slab = ThinSlab::new();
+        let mut name_index = NameIndex::default();
+        let root = fswalk::walk_streaming(walk_data, |parent, node| {
+            let index = insert_sorted_node(parent, node, &mut slab, &mut name_index);
+            if let Some(parent) = parent {
+                slab[parent].children.push(index);
+            }
+            index
+        })?;
+        let files = FileNodes::new(
+            walk_data.root_path.to_path_buf(),
+            walk_data.ignore_directories.to_vec(),
+            walk_data.include_paths.to_vec(),
+            slab,
+            root,
+        );
+        Some(Self::new(files, last_event_id, 0, name_index, cancel))
+    }
+
     fn new(
         slab: FileNodes,
         last_event_id: u64,
@@ -284,6 +321,7 @@ impl SearchCache {
     ) -> Self {
         Self {
             file_nodes: slab,
+            last_snapshot: None,
             last_event_id,
             rescan_count,
             name_index,
@@ -308,6 +346,7 @@ impl SearchCache {
                 SlabIndex::new(0),
             ),
             last_event_id: 0,
+            last_snapshot: None,
             rescan_count: 0,
             name_index: NameIndex::default(),
             stop: cancel,
@@ -693,40 +732,70 @@ impl SearchCache {
     // - If path is not under the watch root, None is returned.
     // - Procedure contains metadata fetching, if metadata fetching failed, None is returned.
     fn scan_path_recursive(&mut self, path: &Path) -> Option<SlabIndex> {
-        // Ensure path is under the watch root
-        if path.symlink_metadata().err().map(|e| e.kind()) == Some(ErrorKind::NotFound) {
+        let current = path.symlink_metadata();
+        if current
+            .as_ref()
+            .is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        {
             self.remove_node_path(path);
             return None;
-        };
-        if self.should_ignore(path) {
+        }
+        if self.should_ignore(path) || self.stop.load(Ordering::Relaxed) {
             return None;
         }
-        let parent = path.parent().expect(
-            "scan_path_recursive doesn't expected to scan root(should be filtered outside)",
-        );
-        // Ensure node of the path parent is existed
-        let parent = self.create_node_chain(parent);
-        // Remove node(if exists) and do a full rescan
-        if let Some(&old_node) = self.file_nodes[parent]
+        let parent = self.create_node_chain(path.parent()?);
+        let name = path.file_name()?;
+        let old = self.file_nodes[parent]
             .children
             .iter()
-            .find(|&&x| path.file_name() == Some(OsStr::new(self.file_nodes[x].name())))
+            .copied()
+            .find(|&id| name == OsStr::new(self.file_nodes[id].name()));
+
+        // Most events only update a file. Use the metadata we just read,
+        // without another stat, a directory walk or a name-index mutation.
+        if let Ok(meta) = current
+            && !meta.is_dir()
         {
-            self.remove_node(old_node);
+            let metadata = SlabNodeMetadataCompact::some(meta.into());
+            if let Some(id) = old
+                && self.file_nodes[id].children.is_empty()
+            {
+                self.file_nodes[id].metadata = metadata;
+                return Some(id);
+            }
+            if let Some(id) = old {
+                self.remove_node(id);
+            }
+            let interned = NAME_POOL.push(&name.to_string_lossy());
+            let id = self.push_node(SlabNode::new(Some(parent), interned, metadata));
+            self.file_nodes[parent].children.push(id);
+            return Some(id);
         }
-        // For incremental data, we need metadata
-        let walk_data = WalkData::new(
-            path,
-            self.file_nodes.ignore_paths(),
-            self.file_nodes.include_paths(),
-            true,
-            || self.stop.load(Ordering::Relaxed),
-        );
-        walk_it_without_root_chain(&walk_data).map(|node| {
-            let node = self.create_node_slab_update_name_index_and_name_pool(Some(parent), &node);
-            // Push the newly created node to the parent's children
-            self.file_nodes[parent].add_children(node);
-            node
+
+        // Replaying a directory event used to allocate a complete temporary
+        // tree and fan out over every Rayon worker, including during startup.
+        if let Some(id) = old {
+            self.remove_node(id);
+        }
+        let ignore = self.ignore_paths();
+        let include = self.include_paths();
+        let stop = self.stop;
+        let data = WalkData::new(path, &ignore, &include, true, || {
+            stop.load(Ordering::Relaxed)
+        });
+        fswalk::walk_subtree_streaming(&data, Some(parent), |parent, node| {
+            let parent = parent.expect("subtree has an indexed parent");
+            let metadata = node
+                .metadata
+                .map(SlabNodeMetadataCompact::some)
+                .unwrap_or_else(SlabNodeMetadataCompact::unaccessible);
+            let id = self.push_node(SlabNode::new(
+                Some(parent),
+                NAME_POOL.push(&node.name),
+                metadata,
+            ));
+            self.file_nodes[parent].children.push(id);
+            id
         })
     }
 
@@ -809,10 +878,19 @@ impl SearchCache {
         }
     }
 
-    pub fn flush_snapshot_to_file(&mut self, cache_path: &Path) -> Result<()> {
-        let name_index = self.name_index.as_persistent();
-        let slab = self.file_nodes.take_slab();
+    /// Last successful checkpoint and whether events or metadata have changed since.
+    /// A fresh scan has no checkpoint, even if its event ID matches an earlier scan.
+    pub fn snapshot_status(&self) -> Option<(Instant, bool)> {
+        self.last_snapshot
+    }
 
+    pub(crate) fn mark_snapshot_dirty(&mut self) {
+        if let Some((_, dirty)) = &mut self.last_snapshot {
+            *dirty = true;
+        }
+    }
+
+    pub fn flush_snapshot_to_file(&mut self, cache_path: &Path) -> Result<()> {
         let storage = PersistentStorage {
             version: Num,
             last_event_id: self.last_event_id,
@@ -821,44 +899,16 @@ impl SearchCache {
             ignore_paths: self.file_nodes.ignore_paths().clone(),
             include_paths: self.file_nodes.include_paths().clone(),
             slab_root: self.file_nodes.root(),
-            name_index,
-            slab,
+            slab: &*self.file_nodes,
+            name_index: &self.name_index,
         };
-
-        let flush_result =
-            write_cache_to_file(cache_path, &storage).context("Write cache to file failed.");
-
-        let PersistentStorage { slab, .. } = storage;
-        self.file_nodes.put_slab(slab);
-
-        flush_result
+        write_cache_to_file(cache_path, &storage).context("Write cache to file failed.")?;
+        self.last_snapshot = Some((Instant::now(), false));
+        Ok(())
     }
 
-    pub fn flush_to_file(self, cache_path: &Path) -> Result<()> {
-        let Self {
-            file_nodes,
-            last_event_id,
-            rescan_count,
-            name_index,
-            stop: _,
-        } = self;
-        let (path, ignore_paths, include_paths, slab_root, slab) = file_nodes.into_parts();
-        let name_index = name_index.into_persistent();
-        write_cache_to_file(
-            cache_path,
-            &PersistentStorage {
-                version: Num,
-                path,
-                ignore_paths,
-                include_paths,
-                slab_root,
-                slab,
-                name_index,
-                last_event_id,
-                rescan_count,
-            },
-        )
-        .context("Write cache to file failed.")
+    pub fn flush_to_file(mut self, cache_path: &Path) -> Result<()> {
+        self.flush_snapshot_to_file(cache_path)
     }
 
     fn update_last_event_id(&mut self, event_id: u64) {
@@ -920,6 +970,7 @@ impl SearchCache {
             return metadata;
         }
 
+        self.mark_snapshot_dirty();
         let resolved: Vec<_> = pending
             .into_par_iter()
             .map(|(position, index, path)| {
@@ -960,6 +1011,9 @@ impl SearchCache {
                                     Err(_) => SlabNodeMetadataCompact::unaccessible(),
                                 };
                                 node.metadata = metadata;
+                                if let Some((_, dirty)) = &mut self.last_snapshot {
+                                    *dirty = true;
+                                }
                                 metadata
                             }
                             _ => node.metadata,
@@ -991,7 +1045,11 @@ impl SearchCache {
             self.rescan_count = self.rescan_count.saturating_add(1);
             return Err(HandleFSEError::Rescan);
         }
-        for scan_path in scan_paths(events) {
+        let paths = scan_paths(events);
+        if !paths.is_empty() {
+            self.mark_snapshot_dirty();
+        }
+        for scan_path in paths {
             info!("Scanning path: {scan_path:?}");
             let folder = self.scan_path_recursive(&scan_path);
             if folder.is_some() {
@@ -1119,6 +1177,21 @@ fn construct_node_slab_name_index(
     slab: &mut ThinSlab<SlabNode>,
     name_index: &mut NameIndex,
 ) -> SlabIndex {
+    let index = insert_sorted_node(parent, node, slab, name_index);
+    slab[index].children = node
+        .children
+        .iter()
+        .map(|node| construct_node_slab_name_index(Some(index), node, slab, name_index))
+        .collect();
+    index
+}
+
+fn insert_sorted_node(
+    parent: Option<SlabIndex>,
+    node: &Node,
+    slab: &mut ThinSlab<SlabNode>,
+    name_index: &mut NameIndex,
+) -> SlabIndex {
     let metadata = match node.metadata {
         Some(metadata) => SlabNodeMetadataCompact::some(metadata),
         None => SlabNodeMetadataCompact::none(),
@@ -1131,39 +1204,7 @@ fn construct_node_slab_name_index(
         // so this preorder traversal visits nodes in lexicographic path order.
         name_index.add_interned_ordered(name, index);
     }
-    slab[index].children = node
-        .children
-        .iter()
-        .map(|node| construct_node_slab_name_index(Some(index), node, slab, name_index))
-        .collect();
     index
-}
-
-impl SearchCache {
-    /// ATTENTION: This function doesn't remove existing node, you should remove it
-    /// before creating the new subtree, or the old subtree nodes will be dangling.
-    ///
-    /// ATTENTION1: This function should only called with Node fetched with metadata.
-    fn create_node_slab_update_name_index_and_name_pool(
-        &mut self,
-        parent: Option<SlabIndex>,
-        node: &Node,
-    ) -> SlabIndex {
-        let metadata = match node.metadata {
-            Some(metadata) => SlabNodeMetadataCompact::some(metadata),
-            // This function should only be called with Node fetched with metadata
-            None => SlabNodeMetadataCompact::unaccessible(),
-        };
-        let name = NAME_POOL.push(&node.name);
-        let slab_node = SlabNode::new(parent, name, metadata);
-        let index = self.push_node(slab_node);
-        self.file_nodes[index].children = node
-            .children
-            .iter()
-            .map(|node| self.create_node_slab_update_name_index_and_name_pool(Some(index), node))
-            .collect::<ThinVec<_>>();
-        index
-    }
 }
 
 pub static NAME_POOL: LazyLock<NamePool> = LazyLock::new(NamePool::new);
@@ -2654,6 +2695,41 @@ mod tests {
     }
 
     #[test]
+    fn incremental_file_refresh_preserves_id_and_replaces_directory_descendants() {
+        let tmp = TempDir::new("refresh_leaf").unwrap();
+        let root = tmp.path();
+        let item = root.join("item");
+        fs::write(&item, "abc").unwrap();
+        let mut cache = SearchCache::walk_fs(root);
+        let old = cache.node_index_for_path(&item).unwrap();
+        let count = cache.get_total_files();
+        fs::write(&item, "longer").unwrap();
+        assert_eq!(cache.scan_path_recursive(&item), Some(old));
+        assert_eq!(cache.file_nodes[old].metadata.as_ref().unwrap().size(), 6);
+        assert_eq!(cache.get_total_files(), count);
+        fs::remove_file(&item).unwrap();
+        fs::create_dir_all(item.join("nested")).unwrap();
+        fs::write(item.join("nested/child"), "a").unwrap();
+        cache.scan_path_recursive(&item).unwrap();
+        assert_eq!(cache.get_total_files(), count + 2);
+        assert!(
+            cache
+                .node_index_for_path(&item.join("nested/child"))
+                .is_some()
+        );
+        fs::remove_dir_all(&item).unwrap();
+        fs::write(&item, "file again").unwrap();
+        cache.scan_path_recursive(&item).unwrap();
+        assert_eq!(cache.get_total_files(), count);
+        assert!(
+            cache
+                .node_index_for_path(&item.join("nested/child"))
+                .is_none()
+        );
+        assert!(cache.name_index.get("child").is_none());
+    }
+
+    #[test]
     fn scan_path_recursive_with_absolute_path() {
         let temp_dir =
             TempDir::new("scan_path_recursive_absolute").expect("Failed to create temp directory");
@@ -2758,7 +2834,8 @@ mod tests {
         let walk_data = WalkData::simple(root, true);
 
         // Test walk_it_without_root_chain
-        let tree_without_chain = walk_it_without_root_chain(&walk_data).expect("walk succeeded");
+        let tree_without_chain =
+            fswalk::walk_it_without_root_chain(&walk_data).expect("walk succeeded");
         assert_eq!(
             &*tree_without_chain.name,
             root.file_name().unwrap().to_str().unwrap(),

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { DataLoaderCache } from './useDataLoader';
-import type { SlabIndex } from '../types/slab';
+import { ipcIds } from '../utils/searchResponse';
+import type { ResultIds, SlabIndex } from '../types/slab';
 
 type UseIconViewportProps = {
-  results: SlabIndex[];
+  results: ResultIds;
   cache: DataLoaderCache;
   resultsVersion: number;
   start: number;
@@ -72,7 +73,7 @@ export function useIconViewport({
     lastRangeRef.current = { start: clampedStart, end: clampedEnd };
     // The loader replaces its cache on a new search. Defer consulting it to
     // the animation frame so IDs reused by that search get fresh icons.
-    scheduleIconViewport(results.slice(clampedStart, clampedEnd + 1));
+    scheduleIconViewport(ipcIds(results, clampedStart, clampedEnd + 1));
   }, [results, resultsVersion, start, end, scheduleIconViewport]);
 
   useEffect(

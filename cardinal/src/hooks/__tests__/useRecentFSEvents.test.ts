@@ -55,6 +55,32 @@ describe('useRecentFSEvents', () => {
     expect(result.current.filteredEvents[0]?.path).toBe('/tmp/Alpha.txt');
   });
 
+  it('keeps the newest events in order while inactive and across buffer wraps', () => {
+    const { result, rerender } = renderHook(
+      (isActive) => useRecentFSEvents({ isActive, caseSensitive: true, eventFilterQuery: '' }),
+      { initialProps: false },
+    );
+    const event = (eventId: number) => ({
+      eventId,
+      flagBits: 0,
+      timestamp: eventId,
+      path: '/tmp/log',
+    });
+    act(() => {
+      fsEventsBatchListener?.(Array.from({ length: 10_005 }, (_, i) => event(i)));
+      fsEventsBatchListener?.([event(10_005), event(10_006)]);
+    });
+    expect(result.current.filteredEvents).toHaveLength(0);
+    rerender(true);
+    const visible = result.current.filteredEvents;
+    expect(visible).toHaveLength(10_000);
+    expect(visible[0].eventId).toBe(7);
+    expect(visible[visible.length - 1].eventId).toBe(10_006);
+    act(() => fsEventsBatchListener?.([event(10_007)]));
+    expect(visible[0].eventId).toBe(7);
+    expect(result.current.filteredEvents[0].eventId).toBe(8);
+  });
+
   it('cleans up runtime subscription on unmount', async () => {
     const { unmount } = renderHook(() =>
       useRecentFSEvents({ caseSensitive: false, isActive: true, eventFilterQuery: '' }),

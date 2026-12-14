@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import { decodeIndices } from '../../utils/searchResponse';
 import type { SlabIndex } from '../../types/slab';
 import { useRemoteSort } from '../useRemoteSort';
 import { FIRST_SORT_DIRECTION } from '../useRemoteSort';
@@ -370,14 +371,18 @@ describe('useRemoteSort', () => {
       { initialProps: { revision: 'scan1' as string | undefined } },
     );
     act(() => result.current.handleSortToggle('size'));
-    await waitFor(() => expect(result.current.displayedResults).toEqual([5, 2, 9]));
+    await waitFor(() =>
+      expect(result.current.displayedResults).toEqual(new Uint32Array([5, 2, 9])),
+    );
     expect(mockedInvoke).toHaveBeenCalledWith('get_sorted_view', {
       snapshotId: 75,
       sort: { key: 'size', direction: 'desc', folderSizes: true },
     });
     mockedInvoke.mockResolvedValue(new Uint32Array([2, 5, 9]).buffer);
     rerender({ revision: undefined });
-    await waitFor(() => expect(result.current.displayedResults).toEqual([2, 5, 9]));
+    await waitFor(() =>
+      expect(result.current.displayedResults).toEqual(new Uint32Array([2, 5, 9])),
+    );
     expect(mockedInvoke).toHaveBeenLastCalledWith('get_sorted_view', {
       snapshotId: 75,
       sort: { key: 'size', direction: 'desc' },
@@ -385,13 +390,13 @@ describe('useRemoteSort', () => {
   });
 
   it('falls back to the original IDs if the snapshot expired', async () => {
-    const results = toSlabIndices([3, 2, 9]);
+    const results = decodeIndices(new Uint32Array([3, 2, 9]).buffer);
     mockedInvoke.mockRejectedValueOnce('snapshot_expired').mockResolvedValueOnce([9, 2, 3]);
     const { result } = renderHook(() => useRemoteSort(results, 1, 'tr', () => null, 42));
     act(() => result.current.handleSortToggle('ctime'));
     await waitFor(() => expect(result.current.displayedResults).toEqual([9, 2, 3]));
     expect(mockedInvoke).toHaveBeenLastCalledWith('get_sorted_view', {
-      results,
+      results: [3, 2, 9],
       sort: { key: 'ctime', direction: 'desc' },
     });
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import original from '../../../../docs/release-notes/0.1.24.md?raw';
-import latest from '../../../../docs/release-notes/0.1.24-fork.3.md?raw';
+import latest from '../../../../docs/release-notes/0.1.24-fork.4.md?raw';
 import { LANGUAGE_OPTIONS } from '../config';
 
 describe('localized release notes', () => {

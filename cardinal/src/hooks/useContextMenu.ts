@@ -23,6 +23,27 @@ type EvictReport = { evicted: number; failed: { path: string; error: string }[] 
 // The Open With list is fetched before the menu opens; never let it hold the menu up.
 const OPEN_WITH_TIMEOUT_MS = 400;
 
+// Menu item IDs are shared by files, events and sizes. Never replace their
+// handlers while another view is preparing or tracking a native menu.
+let menuActive = false;
+
+async function showMenu(build: () => ContextMenuEntry[] | Promise<ContextMenuEntry[]>) {
+  if (menuActive) return;
+  menuActive = true;
+  try {
+    const items = await build();
+    if (!items.length) return;
+    // Tauri keeps a callback channel per menu ID beyond the resource lifetime.
+    const menu = await Menu.new({ id: 'context_menu.popup', items });
+    // The native command consumes this resource and releases it upon dismissal.
+    await invoke('popup_context_menu', { rid: menu.rid });
+  } catch (error) {
+    console.error('Failed to show context menu', error);
+  } finally {
+    menuActive = false;
+  }
+}
+
 type UseContextMenuResult = {
   /** `extraItems` are shown first (e.g. the size view's "Rescan folder"). */
   showContextMenu: (
@@ -227,19 +248,6 @@ export function useContextMenu(
     ];
   }, [autoFitColumns, t]);
 
-  const showMenu = useCallback(async (items: ContextMenuEntry[]) => {
-    if (!items.length) {
-      return;
-    }
-
-    try {
-      const menu = await Menu.new({ items });
-      await menu.popup();
-    } catch (error) {
-      console.error('Failed to show context menu', error);
-    }
-  }, []);
-
   const showContextMenu = useCallback(
     (
       event: ReactMouseEvent<HTMLElement>,
@@ -248,25 +256,25 @@ export function useContextMenu(
     ) => {
       event.preventDefault();
       event.stopPropagation();
-      const paths = targetPaths.filter(Boolean);
-      void (async () => {
+      void showMenu(async () => {
+        const paths = targetPaths.filter(Boolean);
         const apps = paths.length > 0 ? await loadOpenWithApps(paths[0]) : [];
         const fileItems = buildFileMenuItems(paths, apps);
         const separator: ContextMenuEntry[] =
           extraItems.length > 0 && fileItems.length > 0 ? [{ item: 'Separator' }] : [];
-        await showMenu([...extraItems, ...separator, ...fileItems]);
-      })();
+        return [...extraItems, ...separator, ...fileItems];
+      });
     },
-    [buildFileMenuItems, loadOpenWithApps, showMenu],
+    [buildFileMenuItems, loadOpenWithApps],
   );
 
   const showHeaderContextMenu = useCallback(
     (event: ReactMouseEvent<HTMLElement>) => {
       event.preventDefault();
       event.stopPropagation();
-      void showMenu(buildHeaderMenuItems());
+      void showMenu(buildHeaderMenuItems);
     },
-    [buildHeaderMenuItems, showMenu],
+    [buildHeaderMenuItems],
   );
 
   return {

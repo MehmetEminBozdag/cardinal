@@ -2,11 +2,23 @@ import { useCallback, useRef, useEffect, useLayoutEffect, useState } from 'react
 import { invoke } from '@tauri-apps/api/core';
 import { subscribeIconUpdate } from '../runtime/tauriEventRuntime';
 import type { NodeInfoResponse, SearchResultItem } from '../types/search';
-import type { SlabIndex } from '../types/slab';
+import type { ResultIds, SlabIndex } from '../types/slab';
 import type { IconUpdatePayload } from '../types/ipc';
 
 export type DataLoaderCache = Map<SlabIndex, SearchResultItem>;
 type IconOverrideValue = string | undefined;
+const ROW_CACHE_LIMIT = 512;
+
+// A slow response from a previous viewport must never displace visible rows.
+function trimRows(cache: DataLoaderCache, visible: Set<SlabIndex>, stale: Set<SlabIndex>) {
+  const limit = Math.max(ROW_CACHE_LIMIT, visible.size);
+  for (const id of cache.keys()) {
+    if (cache.size <= limit) break;
+    if (visible.has(id)) continue;
+    cache.delete(id);
+    stale.delete(id);
+  }
+}
 
 const fromNodeInfo = (node: NodeInfoResponse): SearchResultItem => ({
   path: node.path,
@@ -25,7 +37,7 @@ const fromNodeInfo = (node: NodeInfoResponse): SearchResultItem => ({
 // after a size scan): rows are re-fetched as they are shown, keeping the old values on screen
 // until the new ones arrive, unlike `dataResultsVersion` which clears the cache.
 export function useDataLoader(
-  results: SlabIndex[],
+  results: ResultIds,
   dataResultsVersion: number,
   refreshKey: string | number = 0,
 ) {
@@ -35,13 +47,14 @@ export function useDataLoader(
   // late `get_nodes_info` responses from the previous result-set can be ignored safely.
   const versionRef = useRef(0);
   const cacheRef = useRef<DataLoaderCache>(new Map());
+  const visibleRef = useRef(new Set<SlabIndex>());
   const iconOverridesRef = useRef<Map<SlabIndex, IconOverrideValue>>(new Map());
   const [cache, setCache] = useState<DataLoaderCache>(() => {
     const initial = new Map<SlabIndex, SearchResultItem>();
     cacheRef.current = initial;
     return initial;
   });
-  const resultsRef = useRef<SlabIndex[]>([]);
+  const resultsRef = useRef<ResultIds>([]);
   resultsRef.current = results;
 
   // Reset cache state whenever the backing result-set changes so slab-index reuse in the
@@ -50,6 +63,7 @@ export function useDataLoader(
     versionRef.current += 1;
     loadingRef.current.clear();
     staleRef.current.clear();
+    visibleRef.current.clear();
     iconOverridesRef.current.clear();
     const nextCache = new Map<SlabIndex, SearchResultItem>();
     cacheRef.current = nextCache;
@@ -77,9 +91,11 @@ export function useDataLoader(
         updates.forEach((update) => {
           const slabIndex = update.slabIndex;
           const nextIcon = update.icon;
-          iconOverridesRef.current.set(slabIndex, nextIcon);
-
-          const current = prev.get(slabIndex);
+          // Keep overrides only for the active viewport, including updates before row data.
+          if (visibleRef.current.has(slabIndex)) {
+            iconOverridesRef.current.set(slabIndex, nextIcon);
+          }
+          const current = (nextCache ?? prev).get(slabIndex);
           if (!current || current.icon === nextIcon) {
             return;
           }
@@ -106,9 +122,12 @@ export function useDataLoader(
     const list = resultsRef.current;
     const total = list.length;
     if (start < 0 || end < start || total === 0) return;
+    const visible = visibleRef.current;
+    visible.clear();
     const needLoading: SlabIndex[] = [];
     for (let i = start; i <= end && i < total; i++) {
       const slabIndex = list[i];
+      visible.add(slabIndex);
       // Request only cache misses in the active window.
       const miss = !cacheRef.current.has(slabIndex) || staleRef.current.has(slabIndex);
       if (miss && !loadingRef.current.has(slabIndex)) {
@@ -116,7 +135,21 @@ export function useDataLoader(
         loadingRef.current.add(slabIndex);
       }
     }
-    if (needLoading.length === 0) return;
+    for (const id of iconOverridesRef.current.keys()) {
+      if (!visible.has(id)) iconOverridesRef.current.delete(id);
+    }
+    if (needLoading.length === 0) {
+      // An unusually large viewport may have shrunk since the last request.
+      if (cacheRef.current.size > Math.max(ROW_CACHE_LIMIT, visible.size)) {
+        setCache((prev) => {
+          const next = new Map(prev);
+          trimRows(next, visibleRef.current, staleRef.current);
+          cacheRef.current = next;
+          return next;
+        });
+      }
+      return;
+    }
     const versionAtRequest = versionRef.current;
     let fetched: NodeInfoResponse[];
     try {
@@ -126,7 +159,10 @@ export function useDataLoader(
       });
     } catch (error) {
       if (versionRef.current === versionAtRequest) {
-        needLoading.forEach((id) => loadingRef.current.delete(id));
+        needLoading.forEach((id) => {
+          loadingRef.current.delete(id);
+          iconOverridesRef.current.delete(id);
+        });
         console.error('Failed to load rows:', error);
       }
       return;
@@ -137,11 +173,12 @@ export function useDataLoader(
       if (versionRef.current !== versionAtRequest) return prev;
       let nextCache: DataLoaderCache | null = null;
 
-      needLoading.forEach((slabIndex, idx) => {
+      for (const [idx, slabIndex] of needLoading.entries()) {
         const fetchedItem = fetched[idx];
         loadingRef.current.delete(slabIndex);
         if (!fetchedItem) {
-          return;
+          iconOverridesRef.current.delete(slabIndex);
+          continue;
         }
         staleRef.current.delete(slabIndex);
 
@@ -152,7 +189,6 @@ export function useDataLoader(
         const preferredIcon = hasOverride
           ? iconOverridesRef.current.get(slabIndex)
           : (existing?.icon ?? normalizedItem.icon);
-
         const mergedItem =
           preferredIcon === normalizedItem.icon
             ? normalizedItem
@@ -163,12 +199,13 @@ export function useDataLoader(
         }
 
         nextCache.set(slabIndex, mergedItem);
-      });
+      }
 
       if (nextCache === null) {
         return prev;
       }
 
+      trimRows(nextCache, visibleRef.current, staleRef.current);
       cacheRef.current = nextCache;
       return nextCache;
     });

@@ -6,7 +6,6 @@ import i18n from '../../i18n/config';
 import { useContextMenu } from '../useContextMenu';
 
 const mocks = vi.hoisted(() => ({
-  popupMock: vi.fn().mockResolvedValue(undefined),
   menuNewMock: vi.fn(),
   invokeMock: vi.fn().mockResolvedValue(undefined),
 }));
@@ -25,7 +24,7 @@ vi.mock('../../utils/openResultPath', () => ({
   openResultPath: vi.fn(),
 }));
 
-mocks.menuNewMock.mockResolvedValue({ popup: mocks.popupMock });
+mocks.menuNewMock.mockResolvedValue({ rid: 42 });
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <I18nextProvider i18n={i18n}>{children}</I18nextProvider>
@@ -43,14 +42,55 @@ const createEvent = () =>
 describe('useContextMenu', () => {
   beforeEach(async () => {
     mocks.menuNewMock.mockClear();
-    mocks.popupMock.mockClear();
-    mocks.invokeMock.mockClear();
+    mocks.invokeMock.mockReset().mockResolvedValue(undefined);
     await i18n.changeLanguage('en-US');
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('keeps a single menu across views during Open With lookup and native tracking', async () => {
+    const fileView = renderHook(() => useContextMenu(), { wrapper });
+    const otherView = renderHook(() => useContextMenu(vi.fn()), { wrapper });
+    let finishLookup!: () => void;
+    let dismiss!: () => void;
+    mocks.invokeMock
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finishLookup = resolve)))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (dismiss = resolve)));
+    fileView.result.current.showContextMenu(createEvent(), ['/first']);
+    otherView.result.current.showContextMenu(createEvent(), ['/second']);
+    expect(mocks.invokeMock).toHaveBeenCalledTimes(1);
+    expect(mocks.invokeMock).toHaveBeenCalledWith('list_open_with_apps', { path: '/first' });
+    finishLookup();
+    await waitFor(() =>
+      expect(mocks.invokeMock).toHaveBeenCalledWith('popup_context_menu', { rid: 42 }),
+    );
+    otherView.result.current.showHeaderContextMenu(createEvent());
+    otherView.result.current.showContextMenu(createEvent(), ['/third']);
+    expect(mocks.invokeMock).toHaveBeenCalledTimes(2);
+    dismiss();
+    await Promise.resolve();
+    otherView.result.current.showHeaderContextMenu(createEvent());
+    await waitFor(() => expect(mocks.menuNewMock).toHaveBeenCalledTimes(2));
+    expect(mocks.menuNewMock.mock.calls.map(([options]) => options.id)).toEqual([
+      'context_menu.popup',
+      'context_menu.popup',
+    ]);
+    expect(mocks.menuNewMock.mock.calls[1][0].items[0].id).toBe('context_menu.reset_column_widths');
+  });
+
+  it('allows another popup after the native command fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useContextMenu(vi.fn()), { wrapper });
+    mocks.invokeMock.mockRejectedValueOnce('popup failed');
+    result.current.showHeaderContextMenu(createEvent());
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith('Failed to show context menu', 'popup failed'),
+    );
+    result.current.showHeaderContextMenu(createEvent());
+    await waitFor(() => expect(mocks.invokeMock).toHaveBeenCalledTimes(2));
   });
 
   it('uses plural Copy Paths label and shortcut when multiple paths are selected', async () => {

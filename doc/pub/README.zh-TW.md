@@ -1,10 +1,10 @@
-> **[Cardinal v0.1.24-fork.3](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) · Apple Silicon** · [版本說明](../../docs/release-notes/0.1.24-fork.3.md#zh-tw) · [README](../../README.md)
+> **[Cardinal v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) · Apple Silicon** · [版本說明](../../docs/release-notes/0.1.24-fork.4.md#zh-tw) · [README](../../README.md)
 >
 > - macOS 上的掃描和索引建立速度更快。即使搜尋結果很多，也能更快地依大小、修改時間或建立時間排序。
 > - 搜尋結果可自動更新，並顯示測得的檔案夾大小。你可以在「偏好設定」中選擇大小單位和掃描選項。
 > - 分欄顯示方式可讓你查看檔案夾大小。你也可以檢視無法讀取的檔案夾，分別查看本機磁碟和雲端儲存空間的用量。
 >
-> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) → MehmetEminBozdag/cardinal
+> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) → MehmetEminBozdag/cardinal
 
 <div align="center">
   <img src="../../cardinal/mac-icon_1024x1024.png" alt="Cardinal icon" width="120" height="120">

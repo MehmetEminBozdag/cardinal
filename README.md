@@ -7,10 +7,13 @@ git clone --branch public/cardinal-enhancements https://github.com/MehmetEminBoz
 cd cardinal
 ```
 
-This branch adds visual type/date/size filters, newest-first sorting, saved searches, favorites, search-coverage controls, expanded native menus, in-app Move to Trash, APFS-aware duplicate analysis, and bounded recovery after a WebKit renderer failure. The [release notes](docs/release-notes/0.1.24-fork.3.md) cover all 15 supported languages.
+This branch adds visual type/date/size filters, newest-first sorting, saved searches, favorites, search-coverage controls, expanded native menus, in-app Move to Trash, APFS-aware duplicate analysis, and bounded recovery after a WebKit renderer failure. The [release notes](docs/release-notes/0.1.24-fork.4.md) cover all 15 supported languages.
 
-The latest Apple Silicon package is [v0.1.24-fork.3](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.3) (2026-12-14).
+The latest Apple Silicon package is [v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) (2026-12-14).
 
+- Fixed a freeze when opening the context menu again while one was already open.
+- Cardinal uses less CPU and memory in the background. The index is saved less often, and automatic recovery after missed file events runs at low priority while search stays available.
+- Results reload after the index is rebuilt, so rows no longer point to entries from the old index. Large result lists use less memory.
 - Scanning and indexing are faster on macOS. Large result lists sort faster by size, modification date or creation date.
 - Search results can refresh automatically and show measured folder sizes. Choose size units and scan preferences in Preferences.
 - Explore folder sizes in columns, review unreadable folders and distinguish local disk usage from cloud storage.

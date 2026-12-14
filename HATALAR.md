@@ -1,3 +1,27 @@
+## [2026-12-14] Elle yeniden tarama sonrası satırlar eski indeksin kimliklerini kullanıyordu
+
+Sebep — `index_rebuilt` yalnızca otomatik kurtarmadan sonra gönderiliyordu. Elle yeniden tarama ve izlenen klasör değişikliği de indeksi değiştiriyor ama arayüze haber vermiyordu. Satır önbelleği sınırlanınca yeniden yüklenen satır, eski kimlikle yeni indeksteki başka bir dosyayı gösterebilirdi.
+
+Çözüm — İndeksin değiştiği her yerde `index_rebuilt` gönderiliyor. Arayüz eski sonuçları ve seçimi temizleyip sorguyu yeniden çalıştırıyor.
+
+Kural — `cache` değişkenine yeni indeks atayan her kod yolu `index_rebuilt` göndermeli.
+
+## [2026-12-14] Sağ tık menüsü açılırken pencere kilitleniyor, olay kaybında bellek 1 GB'ı aşabiliyordu
+
+Sebep — Süreç örneğinde AppKit menü döngüsündeyken ikinci bir Tauri menü isteği aynı kaynak tablosu kilidini bekliyordu. WebKit ana işlemden yanıt alamadığı için otomatik yeniden yükleme de sonuç vermedi. Ayrı bir sorun olarak, otomatik kurtarma sırasında hem eski indeks hem tüm dosyaların geçici ağacı hem yeni indeks bellekte tutuluyordu. Tek düşük öncelikli işçi uzun süre bir çekirdeği kullanabiliyordu.
+
+Çözüm — Sağ tık menüsü kaynak tablosundan çıkarılıyor ve kilit bırakıldıktan sonra açılıyor. Aynı anda tek menü hazırlanıyor. Otomatik kurtarma dizinleri sırayla işliyor, kısa aralar veriyor ve sonuçları geçmiş olaylar uygulandıktan sonra gösteriyor. Açılışta ve çalışma sırasında klasör olayları tek işçide işleniyor. Dosya güncellemelerinde aynı üstveriyi ikinci kez okumak gerekmiyor. Odak dışı olaylar sınırlı bir kuyrukta birikiyor. Büyük listelerde doğrudan ikili tampon okunuyor, satır önbelleği görünür alanı koruyarak sınırlanıyor ve boyut ile tarih sıralaması tek işçide yapılıyor.
+
+Kural — Sağ tık açıkken tekrar sağ tıkla, menüyü kapatıp farklı bir işlem dene. Boşta ve kurtarma sırasında ayrı ölçüm al. Ana süreç ve WebKit için macOS bellek kullanımını birlikte kontrol et. RSS tek başına sıkıştırılmış belleği göstermiyor.
+
+## [2026-12-14] Pencere arka plana geçince ve arama boşta kalınca indeks sıkıştırması CPU ve RAM tüketiyordu
+
+Sebep — Her odak kaybının ardından 10–20 saniye içinde ve arama yokken beş dakikada bir isim ağacının tamamı kopyalanıp tüm çekirdeklerle sıkıştırılıyordu. Ayrıca yoğun dosya hareketinde macOS kök için `MustScanSubDirs | UserDropped` bildirdiğinde tam tarama genel iş parçacığı havuzunu kullanıyor ve aramayı bekletiyordu.
+
+Çözüm — Mevcut indeksin kaydı için değişiklik, en az 30 dakikalık kayıt yaşı ve en az beş dakika arama yapılmaması gerekiyor. İlk tarama ve yeniden oluşturulan indeks erken kaydedilebilir. İsim haritası ve kayıtlar kopyalanmadan tek iş parçacığında yazılıyor. Otomatik kurtarma ve günlük boyut bakımı düşük öncelikli çalışıyor. Kurtarma sırasında eski indeks kullanılabilir. Yeni indeks, tarama sırasında biriken olaylar uygulandıktan sonra devreye giriyor. Odak dışı canlı arama yenilemeleri birleştiriliyor.
+
+Kural — Pencere geçişini, arama zamanlayıcısını ve olay kaybını ayrı sına. Değişmeyen indeksin yazılmadığını, eski önbelleğin okunduğunu, başarısız kaydın yeniden denenebildiğini ve yeni indeksin eski satır kimliklerini kullanmadığını doğrula.
+
 ## [2026-12-14] Çoklu seçimde silme onayı sayıyı veya bulut uyarısını göstermiyordu
 
 Sebep: Rusça ve Ukraynacada 21 sayısı da tekil biçimi seçiyor. Bazı çoğul biçimleri eksik olduğu için metin İngilizceye dönüyordu. Bulut uyarısı yalnızca tüm yollar buluttaysa gösteriliyordu.

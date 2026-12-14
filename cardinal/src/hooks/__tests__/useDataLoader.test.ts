@@ -160,6 +160,59 @@ describe('useDataLoader', () => {
     expect(iconUpdateUnlisten).toHaveBeenCalled();
   });
 
+  it('bounds rows and releases evicted icons even if late icon updates arrive', async () => {
+    const results = Array.from({ length: 600 }, (_, i) => i as SlabIndex);
+    const { result } = renderDataLoader({ results, version: 1 });
+    const sendIcons = mockedSubscribeIconUpdate.mock.calls[0][0];
+    await act(async () => result.current.ensureRangeLoaded(0, 99));
+    act(() => sendIcons([{ slabIndex: results[0], icon: 'first' }]));
+    expect(result.current.cache.get(results[0])?.icon).toBe('first');
+    for (let start = 100; start < results.length; start += 100) {
+      await act(async () => result.current.ensureRangeLoaded(start, start + 99));
+    }
+    expect(result.current.cache.size).toBeLessThanOrEqual(512);
+    expect(result.current.cache.has(results[0])).toBe(false);
+    act(() => sendIcons([{ slabIndex: results[0], icon: 'late' }]));
+    await act(async () => result.current.ensureRangeLoaded(0, 0));
+    expect(result.current.cache.get(results[0])?.path).toBe('/tmp/file-0');
+    expect(result.current.cache.get(results[0])?.icon).toBeUndefined();
+  });
+
+  it('pins the latest cached viewport when older ranges finish out of order', async () => {
+    const results = Array.from({ length: 600 }, (_, i) => i as SlabIndex);
+    const { result } = renderDataLoader({ results, version: 1 });
+    await act(async () => result.current.ensureRangeLoaded(0, 99));
+    const old = createDeferred<BuiltNodeInfo[]>();
+    mockedInvoke.mockReturnValueOnce(old.promise);
+    const pending = result.current.ensureRangeLoaded(100, 599);
+    await act(async () => result.current.ensureRangeLoaded(0, 99));
+    await act(async () => {
+      old.resolve(results.slice(100).map(buildNodeInfo));
+      await pending;
+    });
+    expect(result.current.cache.size).toBeLessThanOrEqual(512);
+    expect(results.slice(0, 100).every((id) => result.current.cache.has(id))).toBe(true);
+    expect(mockedInvoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps every visible row and early icon in an oversized viewport, then shrinks', async () => {
+    const results = Array.from({ length: 600 }, (_, i) => i as SlabIndex);
+    const { result } = renderDataLoader({ results, version: 1 });
+    const sendIcons = mockedSubscribeIconUpdate.mock.calls[0][0];
+    const pending = createDeferred<BuiltNodeInfo[]>();
+    mockedInvoke.mockReturnValueOnce(pending.promise);
+    const request = result.current.ensureRangeLoaded(0, 599);
+    act(() => sendIcons([{ slabIndex: results[0], icon: 'early' }]));
+    await act(async () => {
+      pending.resolve(results.map(buildNodeInfo));
+      await request;
+    });
+    expect(result.current.cache.size).toBe(600);
+    await act(async () => result.current.ensureRangeLoaded(0, 10));
+    expect(result.current.cache.size).toBeLessThanOrEqual(512);
+    expect(result.current.cache.get(results[0])?.icon).toBe('early');
+  });
+
   it('re-fetches loaded rows after a refresh key change while keeping the old data shown', async () => {
     const slab = 7 as SlabIndex;
     let folderSize = 100;
