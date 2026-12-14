@@ -10,8 +10,8 @@ export type UserSettings = {
   fadeCloudItems: boolean;
   /** 1 KB = 1000 bytes (like Finder) or 1024 bytes. */
   sizeUnits: 'decimal' | 'binary';
-  /** A size scan younger than this is reused instead of scanning again (0 = always scan). */
-  sizeScanFreshMinutes: number;
+  /** Opening a folder reuses a size scan younger than this (0 = always scan). */
+  sizeScanReuseMinutes: number;
   /** Rescan folder sizes once a day while the Mac is idle. */
   dailySizeRefresh: boolean;
   /** View the size tab opens with. */
@@ -23,7 +23,7 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   folderSizesInSearch: true,
   fadeCloudItems: true,
   sizeUnits: 'decimal',
-  sizeScanFreshMinutes: 60,
+  sizeScanReuseMinutes: 1440,
   dailySizeRefresh: true,
   defaultSizeView: 'list',
 };

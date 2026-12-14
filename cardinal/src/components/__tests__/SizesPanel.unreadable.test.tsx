@@ -24,7 +24,9 @@ const status: SizeStatus = {
   scannedAt: 0,
   lastScanMs: 1,
   fromSnapshot: false,
+  idleScan: false,
   pendingUpdates: 0,
+  outdatedFolders: 0,
   version: 1,
   trashSize: null,
 };

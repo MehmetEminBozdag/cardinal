@@ -21,10 +21,55 @@ fn inactive_event_backlog_is_bounded_and_replayed() {
     }
     assert!(engine.status().pending_updates <= 5000);
     let before = engine.status().total_size;
+    assert!(engine.status().outdated_folders > 0);
     write(&root, "added", 2 * MB);
     engine.set_active(true);
-    assert!(engine.process_pending() > 0);
+    // Too many changes mark the folder as outdated; only a requested scan reads it again.
+    assert_eq!(engine.process_pending(), 0);
+    assert!(!engine.is_scanning());
+    assert_eq!(engine.status().total_size, before);
+    assert!(engine.start_scan(root.clone()));
+    wait_ready(&engine);
     assert!(engine.status().total_size > before);
+    assert_eq!(engine.status().outdated_folders, 0);
+}
+
+#[test]
+fn many_changes_in_one_folder_leave_other_folders_current() {
+    let (_tmp, root) = fixture();
+    let engine = scanned(&root);
+    engine.set_active(false);
+    for index in 0..6000 {
+        engine.note_change(&root.join(format!("b/c/dir-{index}/file")), false);
+    }
+    let sizes = engine.folder_sizes(&[root.join("a"), root.join("b")], u64::MAX);
+    assert!(!sizes[0].unwrap().stale);
+    assert!(sizes[1].unwrap().stale);
+}
+
+#[test]
+fn rescanning_a_folder_updates_its_own_scan_time_and_survives_a_restart() {
+    let (tmp, root) = fixture();
+    let engine = scanned(&root);
+    let paths = [root.join("a"), root.join("b")];
+    let full = engine.status().scanned_at.unwrap();
+    let times = |engine: &SizeEngine| {
+        let sizes = engine.folder_sizes(&paths, u64::MAX);
+        (sizes[0].unwrap().measured_at, sizes[1].unwrap().measured_at)
+    };
+    assert_eq!(times(&engine), (full, full));
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    assert!(engine.start_scan(root.join("a")));
+    wait_ready(&engine);
+    let (a, b) = times(&engine);
+    assert!(a > full);
+    assert_eq!(b, full);
+
+    let file = tmp.path().join("sizes.db");
+    engine.save_if_changed(&file).unwrap();
+    let restored = SizeEngine::new(root.clone());
+    assert!(restored.load(&file).unwrap());
+    assert_eq!(times(&restored), (a, full));
 }
 
 #[test]
@@ -223,8 +268,21 @@ fn deep_change_rescans_subtree_and_forget_removes_items() {
     let engine = scanned(&root);
     write(&root, "b/c/d/e.bin", 5 * MB);
     engine.note_change(&root.join("b"), true);
-    engine.process_pending();
+    assert_eq!(engine.process_pending(), 0);
+    assert!(engine.listing(&root.join("b/c/d"), false).is_none());
+    assert!(
+        engine.folder_sizes(&[root.join("b")], u64::MAX)[0]
+            .unwrap()
+            .stale
+    );
+    assert!(engine.start_scan(root.join("b")));
+    wait_ready(&engine);
     assert!(engine.listing(&root.join("b/c/d"), false).is_some());
+    assert!(
+        !engine.folder_sizes(&[root.join("b")], u64::MAX)[0]
+            .unwrap()
+            .stale
+    );
 
     let size = engine.status().total_size;
     engine.forget(&root.join("setup.dmg"));

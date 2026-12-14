@@ -449,7 +449,8 @@
       "scanTime": "掃描用時 {{seconds}} 秒",
       "live": "即時",
       "updating": "更新中…",
-      "partial": "提前停止 — 部分檔案夾顯示舊的大小"
+      "partial": "提前停止 — 部分檔案夾顯示舊的大小",
+      "outdated": "部分檔案夾有變動 — 重新掃描以更新"
     },
     "suggestions": {
       "empty": "找不到超過 50 MB 的已知快取或暫存檔案夾。請掃描個人專屬檔案夾。",
@@ -698,6 +699,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "上次掃描：{{time}}",
+      "hoursMinutesAgo": "{{hours}} 小時 {{minutes}} 分鐘前",
       "fresh": "上次大小掃描得到的檔案夾大小",
       "stale": "檔案夾在上次掃描後有變更，大小可能已過時",
       "incomplete": "部分子檔案夾無法讀取，實際大小可能更大"

@@ -1,4 +1,5 @@
-import React, { memo, useCallback, DragEvent, useRef } from 'react';
+import React, { memo, useCallback, DragEvent, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { MiddleEllipsisHighlight } from './MiddleEllipsisHighlight';
 import { formatTimestamp } from '../utils/format';
@@ -9,6 +10,7 @@ import { hasModifierKey } from '../utils/keyboard';
 import { formatBytes } from '../utils/folderSize';
 import { useTranslation } from 'react-i18next';
 import { useUserSettings } from '../utils/userSettings';
+import { formatScanTime } from './StatusBar';
 
 type FileRowProps = {
   item: SearchResultItem;
@@ -66,8 +68,24 @@ export const FileRow = memo(function FileRow({
     : sizeBytes == null || !Number.isFinite(sizeBytes)
       ? null
       : formatBytes(sizeBytes, i18n.language);
+  // WKWebView does not reliably show `title` hints here, so the row draws its own. Opening
+  // it renders the row again, which also brings "… ago" up to date.
+  const [sizeHintStyle, setSizeHintStyle] = useState<CSSProperties | null>(null);
+  const showSizeHint = (event: ReactMouseEvent<HTMLElement>) => {
+    const cell = event.currentTarget.getBoundingClientRect();
+    const right = Math.max(8, window.innerWidth - cell.right);
+    setSizeHintStyle(
+      cell.bottom > window.innerHeight * 0.75
+        ? { right, bottom: window.innerHeight - cell.top + 4 }
+        : { right, top: cell.bottom + 4 },
+    );
+  };
+  const hideSizeHint = () => setSizeHintStyle(null);
   const sizeTitle = folderSize
     ? [
+        t('files.folderSize.lastScan', {
+          time: formatScanTime(folderSize.measuredAt, Date.now(), i18n.language, t),
+        }),
         folderSize.stale ? t('files.folderSize.stale') : t('files.folderSize.fresh'),
         folderSize.incomplete ? t('files.folderSize.incomplete') : null,
       ]
@@ -190,13 +208,26 @@ export const FileRow = memo(function FileRow({
       <span className="path-text" title={directoryPath}>
         {directoryPath}
       </span>
-      <span className={`size-text ${!sizeText ? 'muted' : ''}`} title={sizeTitle}>
+      <span
+        className={`size-text ${!sizeText ? 'muted' : ''}`}
+        onMouseEnter={folderSize ? showSizeHint : undefined}
+        onMouseLeave={hideSizeHint}
+        onWheel={hideSizeHint}
+      >
         {folderSize?.stale ? (
-          <span className="size-stale" aria-label={t('files.folderSize.stale')}>
+          <span className="size-stale" role="img" aria-label={sizeTitle}>
             ⏳{' '}
           </span>
         ) : null}
         {sizeText || '—'}
+        {sizeHintStyle && sizeTitle
+          ? createPortal(
+              <div className="size-hint" role="tooltip" style={sizeHintStyle}>
+                {sizeTitle}
+              </div>,
+              document.body,
+            )
+          : null}
       </span>
       <span className={`mtime-text ${!mtimeText ? 'muted' : ''}`}>{mtimeText || '—'}</span>
       <span className={`ctime-text ${!ctimeText ? 'muted' : ''}`}>{ctimeText || '—'}</span>

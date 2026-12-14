@@ -3,7 +3,8 @@
 //! The engine keeps a per-directory size tree. FSEvents that Cardinal already
 //! receives for its search index are forwarded here, so sizes stay current
 //! without rescanning the disk. The tree is snapshotted next to `cardinal.db`
-//! and shown immediately on the next launch, followed by a fresh scan.
+//! and shown immediately on the next launch. Full scans start by themselves at most
+//! once a day; the user can start one at any time.
 
 use crate::{
     cloud_files::{CloudFolder, CloudRoots, CloudState},
@@ -97,10 +98,15 @@ pub fn start(snapshot_path: PathBuf) {
                 Err(_) => {}
             }
             let mut last_save = Instant::now();
-            let mut last_idle_attempt: Option<Instant> = None;
+            let mut last_auto_scan: Option<u64> = None;
             loop {
                 std::thread::sleep(PROCESS_INTERVAL);
-                maintenance_tick(&engine, &mut last_idle_attempt);
+                maintenance_tick(&engine, &mut last_auto_scan);
+                // A scan may finish after the user left the size view.
+                if last_save.elapsed() >= SAVE_INTERVAL {
+                    save_snapshot();
+                    last_save = Instant::now();
+                }
                 {
                     let activity = ACTIVITY.lock();
                     if activity.maintenance == Some(Maintenance::Idle)
@@ -115,34 +121,38 @@ pub fn start(snapshot_path: PathBuf) {
                 {
                     engine.start_scan(PathBuf::from(home));
                 }
-                if status.from_snapshot
-                    && now_secs().saturating_sub(status.scanned_at.unwrap_or(0))
-                        >= SNAPSHOT_FRESH_SECS.load(std::sync::atomic::Ordering::Relaxed)
+                if status.phase == Phase::Ready
+                    && auto_scan_due(status.scanned_at, last_auto_scan, now_secs())
                     && let Some(root) = engine.root_path()
                 {
-                    info!(root = %root.display(), "refreshing visible folder size snapshot");
-                    engine.start_scan(root);
+                    info!(root = %root.display(), "daily refresh of visible folder sizes");
+                    if engine.start_daily_scan(root) {
+                        last_auto_scan = Some(now_secs());
+                    }
                 }
                 engine.process_pending();
-                if last_save.elapsed() >= SAVE_INTERVAL {
-                    save_snapshot();
-                    last_save = Instant::now();
-                }
             }
         })
         .expect("failed to spawn folder size worker");
 }
 
-/// Folder sizes in search results are refreshed by a full scan at most this often.
+/// Folder sizes are refreshed by an automatic full scan at most this often.
 const DAILY_REFRESH_AGE: u64 = 24 * 60 * 60;
-/// The user must have been away this long before a background refresh starts…
+
+/// The last finished scan and the last automatic attempt must both be a day old: an attempt
+/// the user stopped must not start over.
+fn auto_scan_due(scanned_at: Option<u64>, last_auto_scan: Option<u64>, now: u64) -> bool {
+    [scanned_at, last_auto_scan]
+        .into_iter()
+        .flatten()
+        .all(|at| now.saturating_sub(at) >= DAILY_REFRESH_AGE)
+}
+
+/// The user must have been away this long before a background refresh starts. Once started
+/// it runs to completion on one low-priority thread, also when they come back.
 const IDLE_BEFORE_REFRESH_SECS: f64 = 5.0 * 60.0;
-/// …and one that is running pauses as soon as they are back.
-const USER_BACK_SECS: f64 = 30.0;
 /// Average runnable threads per CPU core above which the machine counts as busy.
 const MAX_LOAD_PER_CPU: f64 = 0.3;
-/// Pause between attempts, so a refresh the user keeps interrupting does not restart in a loop.
-const IDLE_RETRY: Duration = Duration::from_secs(15 * 60);
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
@@ -180,6 +190,8 @@ fn begin_maintenance(engine: &Arc<SizeEngine>, kind: Maintenance) -> bool {
     let root = engine.root_path().unwrap_or_else(|| PathBuf::from("/"));
     let started = match kind {
         Maintenance::Idle => engine.start_idle_scan(root.clone()),
+        // The user is waiting: take over from the slow automatic scan.
+        Maintenance::Manual if engine.status().idle_scan => engine.switch_scan(root.clone(), false),
         Maintenance::Manual => engine.start_scan(root.clone()),
     };
     info!(?kind, root = %root.display(), started, "folder size maintenance scan");
@@ -188,14 +200,10 @@ fn begin_maintenance(engine: &Arc<SizeEngine>, kind: Maintenance) -> bool {
 
 /// Keeps folder sizes shown in search results roughly current without steady CPU use: one
 /// full scan a day, only while the user is away and the machine is otherwise quiet.
-fn maintenance_tick(engine: &Arc<SizeEngine>, last_idle_attempt: &mut Option<Instant>) {
+fn maintenance_tick(engine: &Arc<SizeEngine>, last_auto_scan: &mut Option<u64>) {
     let current = ACTIVITY.lock().maintenance;
     if let Some(kind) = current {
         if engine.is_scanning() {
-            if kind == Maintenance::Idle && user_idle_secs() < USER_BACK_SECS {
-                info!("user is back; pausing folder size maintenance scan");
-                set_maintenance(None);
-            }
             return;
         }
         // Changes arriving during idle maintenance stay queued for the interactive
@@ -208,17 +216,11 @@ fn maintenance_tick(engine: &Arc<SizeEngine>, last_idle_attempt: &mut Option<Ins
         return;
     }
 
-    if last_idle_attempt.is_some_and(|at| at.elapsed() < IDLE_RETRY) {
-        return;
-    }
     let status = engine.status();
     if status.phase == Phase::Scanning {
         return;
     }
-    let fresh = status
-        .scanned_at
-        .is_some_and(|at| now_secs().saturating_sub(at) < DAILY_REFRESH_AGE);
-    if fresh
+    if !auto_scan_due(status.scanned_at, *last_auto_scan, now_secs())
         || !DAILY_REFRESH_ENABLED.load(std::sync::atomic::Ordering::Relaxed)
         || user_idle_secs() < IDLE_BEFORE_REFRESH_SECS
         || !machine_quiet()
@@ -226,7 +228,7 @@ fn maintenance_tick(engine: &Arc<SizeEngine>, last_idle_attempt: &mut Option<Ins
     {
         return;
     }
-    *last_idle_attempt = Some(Instant::now());
+    *last_auto_scan = Some(now_secs());
     begin_maintenance(engine, Maintenance::Idle);
 }
 
@@ -239,10 +241,9 @@ pub fn set_size_maintenance_enabled(enabled: bool) {
     DAILY_REFRESH_ENABLED.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Preference: a scan this recent is reused; the snapshot loaded at launch is only refreshed
-/// once it is older than this (seconds).
+/// Preference: opening a folder in the size view reuses a scan this recent (seconds).
 static SNAPSHOT_FRESH_SECS: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(60 * 60);
+    std::sync::atomic::AtomicU64::new(DAILY_REFRESH_AGE);
 
 #[tauri::command]
 pub fn set_size_scan_fresh_minutes(minutes: u64) {
@@ -512,6 +513,9 @@ pub fn start_size_scan(path: String, force: Option<bool>) -> Result<ScanStart, S
     if !force.unwrap_or(false) && ENGINE.reuse(&path, fresh_secs, cloud) {
         return Ok(ScanStart::Reused);
     }
+    if !force.unwrap_or(false) && !cloud && ENGINE.auto_scan_covers(&path) {
+        return Ok(ScanStart::Reused);
+    }
     if !ACTIVITY.lock().allowed(Instant::now()) {
         return Ok(ScanStart::Refused);
     }
@@ -610,6 +614,20 @@ pub fn size_of(path: &Path) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_scans_start_at_most_once_a_day() {
+        let now = 10 * DAILY_REFRESH_AGE;
+        let hours_ago = |hours: u64| Some(now - hours * 60 * 60);
+        assert!(auto_scan_due(None, None, now));
+        assert!(!auto_scan_due(hours_ago(23), None, now));
+        assert!(auto_scan_due(hours_ago(24), None, now));
+        // An interrupted attempt counts, even though the last finished scan is old.
+        assert!(!auto_scan_due(hours_ago(72), hours_ago(1), now));
+        assert!(auto_scan_due(hours_ago(72), hours_ago(24), now));
+        // A clock set back must not start a scan.
+        assert!(!auto_scan_due(Some(now + 60), None, now));
+    }
 
     #[test]
     fn size_join_distinguishes_identically_named_children_and_skips_unmeasured_paths() {

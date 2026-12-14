@@ -1,10 +1,10 @@
-> **[Cardinal v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) · Apple Silicon** · [Notas de la versión](../../docs/release-notes/0.1.24-fork.4.md#es-es) · [README](../../README.md)
+> **[Cardinal v0.1.24-fork.5](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.5) · Apple Silicon** · [Notas de la versión](../../docs/release-notes/0.1.24-fork.5.md#es-es) · [README](../../README.md)
 >
 > - El análisis y la indexación son más rápidos en macOS. Las listas largas de resultados se ordenan más rápido por tamaño, fecha de modificación o fecha de creación.
 > - Los resultados de búsqueda pueden actualizarse automáticamente y mostrar el tamaño medido de las carpetas. En Preferencias puedes elegir las unidades de tamaño y las opciones de análisis.
 > - La vista en columnas muestra el tamaño de las carpetas. Puedes consultar qué carpetas no se han podido leer y distinguir el espacio ocupado en el disco local del que se usa en la nube.
 >
-> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) → MehmetEminBozdag/cardinal
+> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.5) → MehmetEminBozdag/cardinal
 
 <div align="center">
   <img src="../../cardinal/mac-icon_1024x1024.png" alt="Ícono de Cardinal" width="120" height="120">

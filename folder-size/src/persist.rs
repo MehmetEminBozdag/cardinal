@@ -14,7 +14,9 @@ use std::{
 // rejected and rebuilt by the next scan.
 const MAGIC_V3: &[u8; 8] = b"FSIZE\0\0\x03";
 // v4: v3 plus the folders measured by a cloud scan.
-const MAGIC: &[u8; 8] = b"FSIZE\0\0\x04";
+const MAGIC_V4: &[u8; 8] = b"FSIZE\0\0\x04";
+// v5: v4 plus the folders rescanned on their own.
+const MAGIC: &[u8; 8] = b"FSIZE\0\0\x05";
 
 #[derive(Serialize, Deserialize)]
 struct SnapshotV3 {
@@ -22,12 +24,26 @@ struct SnapshotV3 {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Snapshot {
+struct SnapshotV4 {
     tree: SizeTree,
-    cloud_scans: BTreeMap<PathBuf, u64>,
+    cloud_scans: Scans,
 }
 
-pub fn write(file: &Path, tree: &SizeTree, cloud_scans: &BTreeMap<PathBuf, u64>) -> Result<()> {
+#[derive(Serialize, Deserialize)]
+struct Snapshot {
+    tree: SizeTree,
+    cloud_scans: Scans,
+    folder_scans: Scans,
+}
+
+type Scans = BTreeMap<PathBuf, u64>;
+
+pub fn write(
+    file: &Path,
+    tree: &SizeTree,
+    cloud_scans: &Scans,
+    folder_scans: &Scans,
+) -> Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).context("create snapshot directory")?;
     }
@@ -40,6 +56,7 @@ pub fn write(file: &Path, tree: &SizeTree, cloud_scans: &BTreeMap<PathBuf, u64>)
         let bytes = postcard::to_stdvec(&Snapshot {
             tree: tree.clone(),
             cloud_scans: cloud_scans.clone(),
+            folder_scans: folder_scans.clone(),
         })?;
         enc.write_all(&bytes)?;
         enc.finish()?.flush()?;
@@ -48,19 +65,54 @@ pub fn write(file: &Path, tree: &SizeTree, cloud_scans: &BTreeMap<PathBuf, u64>)
     Ok(())
 }
 
-pub fn read(file: &Path) -> Result<(SizeTree, BTreeMap<PathBuf, u64>)> {
+pub fn read(file: &Path) -> Result<(SizeTree, Scans, Scans)> {
     let mut input = BufReader::new(File::open(file).context("open snapshot")?);
     let mut magic = [0u8; 8];
     input.read_exact(&mut magic)?;
-    if &magic != MAGIC && &magic != MAGIC_V3 {
+    if ![MAGIC, MAGIC_V4, MAGIC_V3].contains(&&magic) {
         bail!("unknown folder-size snapshot format");
     }
     let mut bytes = Vec::new();
     zstd::Decoder::new(input)?.read_to_end(&mut bytes)?;
     if &magic == MAGIC_V3 {
         let snapshot: SnapshotV3 = postcard::from_bytes(&bytes).context("decode snapshot")?;
-        return Ok((snapshot.tree, BTreeMap::new()));
+        return Ok((snapshot.tree, Scans::new(), Scans::new()));
+    }
+    if &magic == MAGIC_V4 {
+        let snapshot: SnapshotV4 = postcard::from_bytes(&bytes).context("decode snapshot")?;
+        return Ok((snapshot.tree, snapshot.cloud_scans, Scans::new()));
     }
     let snapshot: Snapshot = postcard::from_bytes(&bytes).context("decode snapshot")?;
-    Ok((snapshot.tree, snapshot.cloud_scans))
+    Ok((snapshot.tree, snapshot.cloud_scans, snapshot.folder_scans))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn previous_snapshot_version_still_loads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("sizes.db");
+        let tree = SizeTree {
+            root_path: "/root".into(),
+            root: crate::tree::Dir::named("/root".into()),
+            scanned_at: 7,
+        };
+        let cloud = Scans::from([(PathBuf::from("/root/cloud"), 9)]);
+        let mut bytes = MAGIC_V4.to_vec();
+        let body = postcard::to_stdvec(&SnapshotV4 {
+            tree: tree.clone(),
+            cloud_scans: cloud.clone(),
+        })
+        .unwrap();
+        bytes.extend(zstd::encode_all(&body[..], 3).unwrap());
+        std::fs::write(&file, bytes).unwrap();
+        let (loaded, cloud_scans, folder_scans) = read(&file).unwrap();
+        assert_eq!((loaded.scanned_at, &cloud_scans), (7, &cloud));
+        assert!(folder_scans.is_empty());
+
+        write(&file, &tree, &cloud, &cloud).unwrap();
+        assert_eq!(read(&file).unwrap().2, cloud);
+    }
 }

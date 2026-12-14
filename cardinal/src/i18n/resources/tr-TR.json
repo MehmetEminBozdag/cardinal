@@ -449,7 +449,8 @@
       "scanTime": "{{seconds}} sn'de tarandı",
       "live": "canlı",
       "updating": "güncelleniyor…",
-      "partial": "erken durduruldu — bazı klasörler eski boyutlarını gösteriyor"
+      "partial": "erken durduruldu — bazı klasörler eski boyutlarını gösteriyor",
+      "outdated": "bazı klasörler değişti — güncellemek için yeniden tarayın"
     },
     "suggestions": {
       "empty": "50 MB üstü bilinen önbellek ya da geçici klasör bulunamadı. Ev klasörünüzü tarayın.",
@@ -698,6 +699,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "Son tarama: {{time}}",
+      "hoursMinutesAgo": "{{hours}} saat {{minutes}} dakika önce",
       "fresh": "Klasör boyutu son boyut taramasından",
       "stale": "Klasör son boyut taramasından sonra değişti; boyut güncel olmayabilir",
       "incomplete": "İçindeki bazı klasörler okunamadı; gerçek boyut daha büyük olabilir"

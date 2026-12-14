@@ -10,6 +10,8 @@ export type FolderSizeInfo = Readonly<{
   size: number;
   stale: boolean;
   incomplete: boolean;
+  /** Unix seconds of the last scan that measured the folder. */
+  measuredAt: number;
 }>;
 
 /** `online`: not downloaded at all; `partial`: cloud folder or partly downloaded file. */

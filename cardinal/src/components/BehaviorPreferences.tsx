@@ -52,9 +52,9 @@ export function BehaviorPreferences(): React.JSX.Element {
         <div className="preferences-control">
           <select
             className="preferences-field"
-            value={settings.sizeScanFreshMinutes}
+            value={settings.sizeScanReuseMinutes}
             onChange={(event) =>
-              updateUserSettings({ sizeScanFreshMinutes: Number(event.target.value) })
+              updateUserSettings({ sizeScanReuseMinutes: Number(event.target.value) })
             }
             aria-label={t('preferences.behavior.sizeScanFresh.label')}
           >

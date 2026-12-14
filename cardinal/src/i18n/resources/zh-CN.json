@@ -449,7 +449,8 @@
       "scanTime": "扫描用时 {{seconds}} 秒",
       "live": "实时",
       "updating": "更新中…",
-      "partial": "提前停止 — 部分文件夹显示旧的大小"
+      "partial": "提前停止 — 部分文件夹显示旧的大小",
+      "outdated": "部分文件夹有变动 — 重新扫描以更新"
     },
     "suggestions": {
       "empty": "未发现超过 50 MB 的已知缓存或临时文件夹。请扫描个人文件夹。",
@@ -698,6 +699,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "上次扫描：{{time}}",
+      "hoursMinutesAgo": "{{hours}} 小时 {{minutes}} 分钟前",
       "fresh": "上次大小扫描得到的文件夹大小",
       "stale": "文件夹在上次扫描后有变化，大小可能已过时",
       "incomplete": "部分子文件夹无法读取，实际大小可能更大"

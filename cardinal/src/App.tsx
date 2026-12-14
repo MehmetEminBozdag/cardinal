@@ -135,11 +135,11 @@ function App() {
   // touched without it raises its own consent dialog.
   const diskAccessReady = fullDiskAccessStatus === 'granted' && !isCheckingFullDiskAccess;
   const folderSizes = useFolderSizes(activeTab === 'sizes' && diskAccessReady);
-  const { dailySizeRefresh, sizeScanFreshMinutes, folderSizesInSearch } = useUserSettings();
+  const { dailySizeRefresh, sizeScanReuseMinutes, folderSizesInSearch } = useUserSettings();
   // Rows re-read folder sizes when a size scan starts/finishes or pending changes appear.
   const sizeStatus = folderSizes.status;
   const folderSizeRowKey = sizeStatus
-    ? `${sizeStatus.scannedAt ?? 0}:${sizeStatus.phase}:${sizeStatus.pendingUpdates > 0 ? 1 : 0}`
+    ? `${sizeStatus.scannedAt ?? 0}:${sizeStatus.phase}:${sizeStatus.pendingUpdates > 0 ? 1 : 0}:${sizeStatus.outdatedFolders}`
     : 'none';
 
   // `resultsVersion` tracks raw backend search result-set changes.
@@ -217,8 +217,8 @@ function App() {
     void invoke('set_size_maintenance_enabled', { enabled: dailySizeRefresh }).catch(() => {});
   }, [dailySizeRefresh]);
   useEffect(() => {
-    void invoke('set_size_scan_fresh_minutes', { minutes: sizeScanFreshMinutes }).catch(() => {});
-  }, [sizeScanFreshMinutes]);
+    void invoke('set_size_scan_fresh_minutes', { minutes: sizeScanReuseMinutes }).catch(() => {});
+  }, [sizeScanReuseMinutes]);
   const installedApps = useInstalledApps(activeTab === 'apps' && diskAccessReady);
   const focusSearchInput = useCallback(() => {
     requestAnimationFrame(() => {
@@ -673,6 +673,7 @@ function App() {
               ? {
                   scannedAt: sizeStatus.scannedAt,
                   scanning: sizeStatus.phase === 'scanning',
+                  idleScan: sizeStatus.idleScan,
                 }
               : null
           }

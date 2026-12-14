@@ -449,7 +449,8 @@
       "scanTime": "scanned in {{seconds}} s",
       "live": "live",
       "updating": "updating…",
-      "partial": "stopped early — some folders show older sizes"
+      "partial": "stopped early — some folders show older sizes",
+      "outdated": "some folders changed — rescan to update them"
     },
     "suggestions": {
       "empty": "No known cache or temporary folders above 50 MB were found. Scan your home folder.",
@@ -698,6 +699,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "Last scanned: {{time}}",
+      "hoursMinutesAgo": "{{hours}} h {{minutes}} min ago",
       "fresh": "Folder size from the last size scan",
       "stale": "Folder changed since the last size scan; the size may be out of date",
       "incomplete": "Some folders inside could not be read; the real size may be larger"

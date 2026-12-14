@@ -1,3 +1,11 @@
+## [2026-12-14] Boyut taraması gün içinde tekrar tekrar başlıyordu
+
+Sebep — Boyutlar sekmesi kapalıyken biriken değişiklikler 5.000 klasörü aşınca kök klasör "derin" işaretleniyor, sekme her açıldığında bütün ağaç yeniden taranıyordu. Bu tarama son tarama zamanını da güncellemiyordu. Açılışta bir saatten eski ölçüm yenileniyor, kullanıcının böldüğü boşta tarama 15 dakika sonra baştan deneniyordu. Sekmeden çıkmak da süren taramayı iptal edip dönüşte baştan başlatıyordu.
+
+Çözüm — Otomatik tam tarama için hem son biten taramanın hem son otomatik denemenin üstünden bir gün geçmesi gerekiyor. Büyük değişiklikler taramayı başlatmıyor, klasörü ⏳ ile işaretliyor. Sınır aşılınca yalnızca en derindeki değişiklikler üst klasörlerinde birleşiyor. Tek başına taranan klasörün zamanı ayrı tutuluyor ve ⏳ üzerinde gösteriliyor. İpucu `title` ile WKWebView'da görünmediği için kendi kutumuzla çiziliyor. Başlayan tam tarama sekmeden çıkınca, pencere arkaya geçince veya kullanıcı Mac'in başına dönünce kesilmiyor. Yalnızca artımlı güncelleme duruyor.
+
+Kural — Otomatik tarama başlatan her kod yolu `auto_scan_due` denetiminden geçmeli. Olay kuyruğu dolması tek başına tarama başlatmamalı. `set_active(false)` süren tam taramayı iptal etmemeli.
+
 ## [2026-12-14] Elle yeniden tarama sonrası satırlar eski indeksin kimliklerini kullanıyordu
 
 Sebep — `index_rebuilt` yalnızca otomatik kurtarmadan sonra gönderiliyordu. Elle yeniden tarama ve izlenen klasör değişikliği de indeksi değiştiriyor ama arayüze haber vermiyordu. Satır önbelleği sınırlanınca yeniden yüklenen satır, eski kimlikle yeni indeksteki başka bir dosyayı gösterebilirdi.

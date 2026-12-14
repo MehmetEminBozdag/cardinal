@@ -64,30 +64,72 @@ mod activity_tests {
         assert_eq!(partial.size, 70 + me.size);
     }
 
+    /// A scan that only ends when it is cancelled.
+    fn endless(path: &Path, ctx: &ScanContext) -> Dir {
+        while !ctx.is_cancelled() {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        Dir::named(path.to_string_lossy().into())
+    }
+
+    fn wait_until(done: impl Fn() -> bool) {
+        let started = Instant::now();
+        while !done() {
+            assert!(started.elapsed().as_secs() < 10, "timed out");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
     #[test]
-    fn suspension_cancels_current_work_and_keeps_interrupted_scan_for_resume() {
+    fn leaving_the_view_stops_incremental_work_but_not_the_running_scan() {
         let tmp = tempfile::tempdir().unwrap();
-        let engine = SizeEngine::new(tmp.path().to_path_buf());
+        let root = tmp.path().to_path_buf();
+        let engine = Arc::new(SizeEngine::new(root.clone()));
         let incremental = engine.state.lock().work_cancel.clone();
-        let full = Arc::new(AtomicBool::new(false));
-        let ctx = Arc::new(ScanContext::new(tmp.path(), full.clone()));
-        engine.state.lock().running = Some(Running {
-            path: tmp.path().to_path_buf(),
-            ctx: ctx.clone(),
-            cancel: full,
-            covered: Vec::new(),
-            keep_partial: Arc::new(AtomicBool::new(false)),
-        });
+        assert!(engine.launch_scan(root.clone(), false, ScanKind::Daily, endless));
         engine.set_active(false);
         assert!(incremental.load(Ordering::SeqCst));
-        assert!(ctx.is_cancelled());
-        engine.state.lock().running = None;
-        engine.set_active(true);
+        {
+            let st = engine.state.lock();
+            assert!(!st.running.as_ref().unwrap().ctx.is_cancelled());
+        }
+        assert!(!engine.start_scan(root), "no new scan outside the view");
+        engine.cancel_scan();
+        wait_until(|| !engine.is_scanning());
+    }
+
+    #[test]
+    fn a_replacement_scan_starts_even_after_leaving_the_view() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (one, two) = (tmp.path().join("one"), tmp.path().join("two"));
+        std::fs::create_dir_all(&one).unwrap();
+        std::fs::create_dir_all(&two).unwrap();
+        let engine = Arc::new(SizeEngine::new(one.clone()));
+        assert!(engine.launch_scan(one, false, ScanKind::Idle, endless));
+        assert!(engine.status().idle_scan);
+        assert!(engine.switch_scan(two.clone(), false));
         engine.set_active(false);
-        assert_eq!(
-            engine.state.lock().pending_scan.as_deref(),
-            Some(tmp.path())
-        );
+        wait_until(|| engine.root_path().as_deref() == Some(two.as_path()));
+        wait_until(|| !engine.is_scanning());
+        assert!(!engine.status().partial);
+    }
+
+    #[test]
+    fn opening_a_folder_keeps_the_automatic_scan_that_is_measuring_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_path_buf();
+        std::fs::create_dir_all(root.join("a")).unwrap();
+        let engine = Arc::new(SizeEngine::new(root.clone()));
+        assert!(engine.start_scan(root.clone()));
+        wait_until(|| !engine.is_scanning());
+        assert!(!engine.auto_scan_covers(&root));
+        for (kind, kept) in [(ScanKind::Daily, true), (ScanKind::Requested, false)] {
+            assert!(engine.launch_scan(root.clone(), false, kind, endless));
+            assert_eq!(engine.auto_scan_covers(&root.join("a")), kept);
+            assert!(!engine.auto_scan_covers(&root.join("missing")));
+            engine.cancel_scan();
+            wait_until(|| !engine.is_scanning());
+        }
     }
 }
 
@@ -101,7 +143,7 @@ use parking_lot::Mutex;
 use rayon::prelude::*;
 use serde::Serialize;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -109,7 +151,7 @@ use std::{
     },
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
-use tracing::{info, warn};
+use tracing::info;
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -140,8 +182,12 @@ pub struct Status {
     pub from_snapshot: bool,
     /// The tree includes a scan the user stopped: some folders keep older sizes.
     pub partial: bool,
+    /// The running scan is the slow automatic one; a requested scan may replace it.
+    pub idle_scan: bool,
     /// Directories waiting for an incremental refresh.
     pub pending_updates: usize,
+    /// Changed subtrees too large for an incremental refresh; they wait for the next scan.
+    pub outdated_folders: usize,
     /// Increases whenever the tree changes; the UI refetches on change.
     pub version: u64,
     /// Size of `~/.Trash` when it is inside the scanned tree. Items moved to
@@ -149,8 +195,20 @@ pub struct Status {
     pub trash_size: Option<u64>,
 }
 
+/// Why a full scan runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScanKind {
+    /// The user asked for it.
+    Requested,
+    /// Automatic refresh at normal speed while the size view is open.
+    Daily,
+    /// Automatic refresh on one low-priority thread.
+    Idle,
+}
+
 struct Running {
     path: PathBuf,
+    kind: ScanKind,
     ctx: Arc<ScanContext>,
     cancel: Arc<AtomicBool>,
     /// Pending changes inside `path` when the scan started; a successful scan covers them.
@@ -163,6 +221,7 @@ struct Running {
 struct State {
     paused: bool,
     work_cancel: Arc<AtomicBool>,
+    /// Scan that replaces the running one as soon as it has wound down.
     pending_scan: Option<PathBuf>,
     /// The pending scan may list cloud folders that are not downloaded.
     pending_cloud: bool,
@@ -181,6 +240,8 @@ struct State {
     /// Folders of the tree measured by a cloud scan (which also lists cloud folders that are
     /// not downloaded), with the Unix seconds of that scan.
     cloud_scans: BTreeMap<PathBuf, u64>,
+    /// Folders of the tree rescanned on their own since its full scan, with the Unix seconds.
+    folder_scans: BTreeMap<PathBuf, u64>,
     /// The previous tree, kept when a scan of an unrelated root replaced it, so switching
     /// back to it does not scan again.
     shelf: Option<Shelved>,
@@ -189,18 +250,18 @@ struct State {
 struct Shelved {
     tree: SizeTree,
     cloud_scans: BTreeMap<PathBuf, u64>,
+    folder_scans: BTreeMap<PathBuf, u64>,
     dirty: BTreeMap<PathBuf, bool>,
 }
 
 /// Records a change in a dirty map whose tree has `root` as root.
 fn mark_dirty(dirty: &mut BTreeMap<PathBuf, bool>, root: &Path, path: &Path, deep: bool) {
-    if dirty.get(root).is_some_and(|deep| *deep) {
+    if path.ancestors().any(|dir| dirty.get(dir) == Some(&true)) {
         return;
     }
     if dirty.len() >= MAX_DIRTY {
-        dirty.clear();
-        dirty.insert(root.to_path_buf(), true);
-        return;
+        coalesce(dirty, root);
+        return mark_dirty(dirty, root, path, deep);
     }
     let target = if deep || path == root {
         path.to_path_buf()
@@ -214,10 +275,35 @@ fn mark_dirty(dirty: &mut BTreeMap<PathBuf, bool>, root: &Path, path: &Path, dee
     *entry |= deep;
 }
 
-/// Most recent scan that measured `path`: the tree's full scan or a cloud scan around it.
-fn measured_at(tree: &SizeTree, cloud_scans: &BTreeMap<PathBuf, u64>, path: &Path) -> u64 {
+/// Makes room by merging the deepest changes into their parent folders, which then need a
+/// rescan. Folders elsewhere keep their precise state.
+fn coalesce(dirty: &mut BTreeMap<PathBuf, bool>, root: &Path) {
+    let depth = |path: &Path| path.components().count();
+    let floor = depth(root);
+    let mut level = dirty.keys().map(|path| depth(path)).max().unwrap_or(floor);
+    while dirty.len() > MAX_DIRTY / 2 && level > floor {
+        level -= 1;
+        for path in dirty
+            .extract_if(.., |path, _| depth(path) > level)
+            .map(|(path, _)| path)
+            .collect::<Vec<_>>()
+        {
+            dirty.insert(path.components().take(level).collect(), true);
+        }
+    }
+}
+
+/// Most recent scan that measured `path`: the tree's full scan, or a cloud scan or rescan of
+/// a folder around it.
+fn measured_at(
+    tree: &SizeTree,
+    cloud_scans: &BTreeMap<PathBuf, u64>,
+    folder_scans: &BTreeMap<PathBuf, u64>,
+    path: &Path,
+) -> u64 {
     cloud_scans
         .iter()
+        .chain(folder_scans)
         .filter(|(scanned, _)| path.starts_with(scanned))
         .map(|(_, at)| *at)
         .fold(tree.scanned_at, u64::max)
@@ -228,6 +314,7 @@ fn measured_at(tree: &SizeTree, cloud_scans: &BTreeMap<PathBuf, u64>, path: &Pat
 fn covers(
     tree: &SizeTree,
     cloud_scans: &BTreeMap<PathBuf, u64>,
+    folder_scans: &BTreeMap<PathBuf, u64>,
     path: &Path,
     max_age_secs: u64,
     needs_cloud: bool,
@@ -241,7 +328,7 @@ fn covers(
             path.starts_with(scanned) && now.saturating_sub(*at) < max_age_secs
         })
     } else {
-        now.saturating_sub(measured_at(tree, cloud_scans, path)) < max_age_secs
+        now.saturating_sub(measured_at(tree, cloud_scans, folder_scans, path)) < max_age_secs
     }
 }
 
@@ -265,7 +352,7 @@ pub struct SizeEngine {
     home: PathBuf,
 }
 
-/// Above this many pending paths the whole tree is rescanned instead.
+/// Above this many pending paths, changes are merged into their parent folders.
 const MAX_DIRTY: usize = 5_000;
 
 fn now_secs() -> u64 {
@@ -282,6 +369,8 @@ pub struct FolderSize {
     pub stale: bool,
     /// Some folder inside could not be read, so the real size may be larger.
     pub incomplete: bool,
+    /// Unix seconds of the last scan that measured the folder.
+    pub measured_at: u64,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -344,7 +433,8 @@ fn collect_unreadable(dir: &Dir, path: &Path, limit: usize, out: &mut Vec<Unread
 }
 
 impl SizeEngine {
-    /// Suspends full and incremental scans, preserving pending changes.
+    /// While inactive no new scan starts and incremental updates wait; changes stay pending.
+    /// A full scan that is already running is never interrupted: it runs to completion.
     pub fn set_active(&self, active: bool) {
         let mut st = self.state.lock();
         if st.paused != active {
@@ -356,12 +446,6 @@ impl SizeEngine {
             st.work_cancel = Arc::new(AtomicBool::new(false));
         } else {
             st.work_cancel.store(true, Ordering::SeqCst);
-            if let Some(running) = &st.running {
-                st.pending_scan = Some(running.path.clone());
-            }
-            if let Some(running) = &st.running {
-                running.cancel.store(true, Ordering::SeqCst);
-            }
         }
     }
 
@@ -385,6 +469,7 @@ impl SizeEngine {
             .map(|r| r.ctx.progress())
             .unwrap_or_default();
         let tree = st.tree.as_ref();
+        let outdated_folders = st.dirty.values().filter(|deep| **deep).count();
         Status {
             phase: if st.running.is_some() {
                 Phase::Scanning
@@ -414,7 +499,12 @@ impl SizeEngine {
             last_scan_ms: st.last_scan_ms,
             from_snapshot: st.from_snapshot,
             partial: st.partial,
-            pending_updates: st.dirty.len(),
+            idle_scan: st
+                .running
+                .as_ref()
+                .is_some_and(|running| running.kind == ScanKind::Idle),
+            pending_updates: st.dirty.len() - outdated_folders,
+            outdated_folders,
             version: self.version.load(Ordering::SeqCst),
             trash_size: tree
                 .and_then(|t| t.get(&self.home.join(".Trash")))
@@ -436,19 +526,44 @@ impl SizeEngine {
         self.start_scan_with(path, true)
     }
 
+    /// The automatic once-a-day refresh while the size view is open.
+    pub fn start_daily_scan(self: &Arc<Self>, path: PathBuf) -> bool {
+        !self.is_paused() && self.launch_scan(path, false, ScanKind::Daily, scan::scan_tree_partial)
+    }
+
     /// Automatic maintenance must never claim the interactive scan pool.
     pub fn start_idle_scan(self: &Arc<Self>, path: PathBuf) -> bool {
-        self.launch_scan(path, false, scan::scan_tree_idle)
+        !self.is_paused() && self.launch_scan(path, false, ScanKind::Idle, scan::scan_tree_idle)
     }
 
     fn start_scan_with(self: &Arc<Self>, path: PathBuf, materialize_cloud: bool) -> bool {
-        self.launch_scan(path, materialize_cloud, scan::scan_tree_partial)
+        !self.is_paused()
+            && self.launch_scan(
+                path,
+                materialize_cloud,
+                ScanKind::Requested,
+                scan::scan_tree_partial,
+            )
+    }
+
+    fn is_paused(&self) -> bool {
+        self.state.lock().paused
+    }
+
+    /// An automatic scan is measuring `path` again and earlier sizes can be shown meanwhile,
+    /// so opening the folder must not replace that scan.
+    pub fn auto_scan_covers(&self, path: &Path) -> bool {
+        let st = self.state.lock();
+        st.running.as_ref().is_some_and(|running| {
+            running.kind != ScanKind::Requested && path.starts_with(&running.path)
+        }) && st.tree.as_ref().is_some_and(|tree| tree.contains_dir(path))
     }
 
     fn launch_scan(
         self: &Arc<Self>,
         path: PathBuf,
         materialize_cloud: bool,
+        kind: ScanKind,
         scan_tree: fn(&Path, &ScanContext) -> Dir,
     ) -> bool {
         // A refresh inside a folder measured by a cloud scan stays a cloud scan, so its cloud
@@ -466,7 +581,7 @@ impl SizeEngine {
         );
         {
             let mut st = self.state.lock();
-            if st.paused || st.running.is_some() {
+            if st.running.is_some() {
                 return false;
             }
             st.pending_scan = None;
@@ -478,6 +593,7 @@ impl SizeEngine {
                 .collect();
             st.running = Some(Running {
                 path: path.clone(),
+                kind,
                 ctx: ctx.clone(),
                 cancel,
                 covered,
@@ -514,7 +630,7 @@ impl SizeEngine {
     }
 
     fn run_scan(
-        &self,
+        self: &Arc<Self>,
         path: PathBuf,
         ctx: Arc<ScanContext>,
         scan_tree: fn(&Path, &ScanContext) -> Dir,
@@ -532,11 +648,20 @@ impl SizeEngine {
         if ctx.is_cancelled() {
             if keep_partial {
                 Self::merge_stopped_scan(&mut st, path, result);
-                drop(st);
-            } else {
-                drop(st);
             }
+            let next = st.pending_scan.take();
+            let next_cloud = std::mem::take(&mut st.pending_cloud);
+            drop(st);
             self.bump();
+            // The user asked for this one, so it starts even if they left the view meanwhile.
+            if let Some(next) = next {
+                self.launch_scan(
+                    next,
+                    next_cloud,
+                    ScanKind::Requested,
+                    scan::scan_tree_partial,
+                );
+            }
             return;
         }
         let fresh = result;
@@ -556,6 +681,9 @@ impl SizeEngine {
             st.tree.as_mut().unwrap().replace(&path, fresh);
             st.cloud_scans
                 .retain(|scanned, _| !scanned.starts_with(&path));
+            st.folder_scans
+                .retain(|scanned, _| !scanned.starts_with(&path));
+            st.folder_scans.insert(path.clone(), now);
         } else {
             let old = st.tree.replace(SizeTree {
                 root_path: path.clone(),
@@ -563,6 +691,7 @@ impl SizeEngine {
                 scanned_at: now,
             });
             let old_scans = std::mem::take(&mut st.cloud_scans);
+            let old_folder_scans = std::mem::take(&mut st.folder_scans);
             // An unrelated root (not inside the new one) is kept for switching back.
             if let Some(old) = old
                 && !old.root_path.starts_with(&path)
@@ -576,6 +705,7 @@ impl SizeEngine {
                 st.shelf = Some(Shelved {
                     tree: old,
                     cloud_scans: old_scans,
+                    folder_scans: old_folder_scans,
                     dirty,
                 });
             }
@@ -659,6 +789,7 @@ impl SizeEngine {
                     scanned_at: now_secs(),
                 });
                 st.cloud_scans.clear();
+                st.folder_scans.clear();
                 st.generation += 1;
             }
         }
@@ -721,19 +852,30 @@ impl SizeEngine {
         if st.partial {
             return false;
         }
-        if st
-            .tree
-            .as_ref()
-            .is_some_and(|t| covers(t, &st.cloud_scans, path, max_age_secs, needs_cloud))
-        {
+        if st.tree.as_ref().is_some_and(|t| {
+            covers(
+                t,
+                &st.cloud_scans,
+                &st.folder_scans,
+                path,
+                max_age_secs,
+                needs_cloud,
+            )
+        }) {
             return true;
         }
         // A running scan would land in the restored tree; scan instead.
         if st.running.is_some()
-            || !st
-                .shelf
-                .as_ref()
-                .is_some_and(|s| covers(&s.tree, &s.cloud_scans, path, max_age_secs, needs_cloud))
+            || !st.shelf.as_ref().is_some_and(|s| {
+                covers(
+                    &s.tree,
+                    &s.cloud_scans,
+                    &s.folder_scans,
+                    path,
+                    max_age_secs,
+                    needs_cloud,
+                )
+            })
         {
             return false;
         }
@@ -745,15 +887,18 @@ impl SizeEngine {
                 .extract_if(.., |dirty, _| dirty.starts_with(&root))
                 .collect();
             let cloud_scans = std::mem::take(&mut st.cloud_scans);
+            let folder_scans = std::mem::take(&mut st.folder_scans);
             st.shelf = Some(Shelved {
                 tree,
                 cloud_scans,
+                folder_scans,
                 dirty,
             });
         }
         info!(root = %shelf.tree.root_path.display(), "showing the earlier folder size tree again");
         st.tree = Some(shelf.tree);
         st.cloud_scans = shelf.cloud_scans;
+        st.folder_scans = shelf.folder_scans;
         for (path, deep) in shelf.dirty {
             *st.dirty.entry(path).or_insert(false) |= deep;
         }
@@ -776,86 +921,48 @@ impl SizeEngine {
         }
     }
 
-    /// Applies pending changes. Returns the number of directories refreshed.
+    /// Re-reads the folders that changed. Larger changes (whole subtrees) stay marked as
+    /// outdated until the next scan: they must not trigger one by themselves. Returns the number of directories refreshed.
     pub fn process_pending(self: &Arc<Self>) -> usize {
         let (batch, generation, root, cancel) = {
             let mut st = self.state.lock();
             if st.paused || st.running.is_some() {
                 return 0;
             }
-            if let Some(path) = st.pending_scan.take() {
-                let cloud = std::mem::take(&mut st.pending_cloud);
-                drop(st);
-                if !self.start_scan_with(path.clone(), cloud) {
-                    let mut st = self.state.lock();
-                    st.pending_scan.get_or_insert(path);
-                    st.pending_cloud = cloud;
-                }
-                return 0;
-            }
-            if st.dirty.is_empty() {
-                return 0;
-            }
-            let dirty = std::mem::take(&mut st.dirty);
-            let Some(tree) = st.tree.as_ref() else {
+            let Some(root) = st.tree.as_ref().map(|tree| tree.root_path.clone()) else {
                 return 0;
             };
-            let root = tree.root_path.clone();
-            if dirty.len() > MAX_DIRTY {
-                drop(st);
-                warn!("too many pending folder-size changes; rescanning the whole tree");
-                if !self.start_scan(root) {
-                    let mut st = self.state.lock();
-                    for (path, deep) in dirty {
-                        st.dirty
-                            .entry(path)
-                            .and_modify(|old| *old |= deep)
-                            .or_insert(deep);
-                    }
-                }
-                return 0;
-            }
-            // Map each change to the deepest directory that exists in the tree,
-            // and drop entries already covered by a deep rescan of an ancestor.
-            let mut batch: BTreeMap<PathBuf, bool> = BTreeMap::new();
-            for (path, deep) in dirty {
-                let target = if tree.contains_dir(&path) {
-                    path
-                } else {
-                    match tree.nearest_existing(&path) {
-                        Some(p) => p,
-                        None => continue,
-                    }
-                };
-                *batch.entry(target).or_insert(false) |= deep;
-            }
-            let deep_roots: Vec<PathBuf> = batch
-                .iter()
-                .filter(|(_, d)| **d)
-                .map(|(p, _)| p.clone())
+            let changed: Vec<PathBuf> = st
+                .dirty
+                .extract_if(.., |_, deep| !*deep)
+                .map(|(path, _)| path)
                 .collect();
-            batch.retain(|p, _| !deep_roots.iter().any(|r| p != r && p.starts_with(r)));
+            // Map each change to the deepest directory that exists in the tree.
+            let tree = st.tree.as_ref().unwrap();
+            let batch: BTreeSet<PathBuf> = changed
+                .into_iter()
+                .filter_map(|path| {
+                    if tree.contains_dir(&path) {
+                        Some(path)
+                    } else {
+                        tree.nearest_existing(&path)
+                    }
+                })
+                .collect();
             (batch, st.generation, root, st.work_cancel.clone())
         };
 
         let count = batch.len();
-        for (path, deep) in &batch {
+        for path in &batch {
             if cancel.load(Ordering::SeqCst) {
                 break;
             }
-            if *deep {
-                self.refresh_subtree(path, generation, cancel.clone());
-            } else {
-                self.refresh_shallow(path, generation, &root, cancel.clone());
-            }
+            self.refresh_shallow(path, generation, &root, cancel.clone());
         }
         if cancel.load(Ordering::SeqCst) {
             let mut st = self.state.lock();
-            for (path, deep) in batch {
-                st.dirty
-                    .entry(path)
-                    .and_modify(|old| *old |= deep)
-                    .or_insert(deep);
+            for path in batch {
+                st.dirty.entry(path).or_insert(false);
             }
             return 0;
         }
@@ -863,26 +970,6 @@ impl SizeEngine {
             self.bump();
         }
         count
-    }
-
-    fn refresh_subtree(&self, path: &Path, generation: u64, cancel: Arc<AtomicBool>) {
-        let ctx = ScanContext::new(path, cancel);
-        let Some(fresh) = scan::scan_tree(path, &ctx) else {
-            return;
-        };
-        let mut st = self.state.lock();
-        if st.generation != generation || st.paused || ctx.is_cancelled() {
-            return;
-        }
-        if let Some(tree) = st.tree.as_mut() {
-            if path == tree.root_path {
-                tree.root = fresh;
-                tree.root.name = path.to_string_lossy().into();
-            } else {
-                tree.replace(path, fresh);
-            }
-            st.unsaved = true;
-        }
     }
 
     /// Re-reads one directory's direct entries; new subdirectories are scanned
@@ -927,23 +1014,23 @@ impl SizeEngine {
                 return Ok(false);
             };
             st.unsaved = false;
-            (tree, st.cloud_scans.clone())
+            (tree, st.cloud_scans.clone(), st.folder_scans.clone())
         };
-        persist::write(file, &tree.0, &tree.1)?;
+        persist::write(file, &tree.0, &tree.1, &tree.2)?;
         Ok(true)
     }
 
     /// Loads a snapshot written by [`Self::save_if_changed`]. The UI shows it
-    /// at once; a fresh scan should follow because changes made while the app
-    /// was closed are not in the snapshot.
+    /// at once. Changes made while the app was closed arrive as replayed FSEvents.
     pub fn load(&self, file: &Path) -> anyhow::Result<bool> {
-        let (tree, cloud_scans) = persist::read(file)?;
+        let (tree, cloud_scans, folder_scans) = persist::read(file)?;
         let mut st = self.state.lock();
         if st.tree.is_some() || st.running.is_some() {
             return Ok(false);
         }
         st.tree = Some(tree);
         st.cloud_scans = cloud_scans;
+        st.folder_scans = folder_scans;
         st.from_snapshot = true;
         st.generation += 1;
         drop(st);
@@ -974,22 +1061,25 @@ impl SizeEngine {
     }
 
     /// Sizes of directories for the search view, in input order (`None`: not in the tree).
-    /// A size is `stale` when changes inside the folder have not been applied yet or the last
-    /// full scan is older than `max_age_secs`.
+    /// A size is `stale` when changes inside the folder have not been applied yet or it was
+    /// last measured more than `max_age_secs` ago.
     pub fn folder_sizes(&self, paths: &[PathBuf], max_age_secs: u64) -> Vec<Option<FolderSize>> {
         let st = self.state.lock();
         let Some(tree) = st.tree.as_ref() else {
             return vec![None; paths.len()];
         };
-        let old = now_secs().saturating_sub(tree.scanned_at) > max_age_secs;
+        let now = now_secs();
         paths
             .iter()
             .map(|path| {
                 let dir = tree.get(path)?;
+                let measured_at = measured_at(tree, &st.cloud_scans, &st.folder_scans, path);
                 Some(FolderSize {
                     size: dir.size,
-                    stale: old || dirty_affects(&st.dirty, path),
+                    stale: now.saturating_sub(measured_at) > max_age_secs
+                        || dirty_affects(&st.dirty, path),
                     incomplete: dir.unreadable_count > 0,
+                    measured_at,
                 })
             })
             .collect()

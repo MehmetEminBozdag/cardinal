@@ -75,7 +75,8 @@ pub(crate) const BACKGROUND_GRACE: Duration = Duration::from_secs(15);
 /// in search results current, and a refresh the user asked for from the status bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Maintenance {
-    /// Started only while the user is away and the machine is quiet; paused when they return.
+    /// Started only while the user is away and the machine is quiet; runs to completion at
+    /// low priority.
     Idle,
     /// Requested by the user; runs to completion.
     Manual,

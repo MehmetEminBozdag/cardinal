@@ -477,7 +477,8 @@
       "scanTime": "analysé en {{seconds}} s",
       "live": "en direct",
       "updating": "mise à jour…",
-      "partial": "arrêtée tôt — certains dossiers affichent d’anciennes tailles"
+      "partial": "arrêtée tôt — certains dossiers affichent d’anciennes tailles",
+      "outdated": "certains dossiers ont changé — relancez l’analyse pour les actualiser"
     },
     "suggestions": {
       "empty": "Aucun cache ni dossier temporaire connu de plus de 50 Mo. Analysez votre dossier de départ.",
@@ -752,6 +753,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "Dernière analyse : {{time}}",
+      "hoursMinutesAgo": "il y a {{hours}} h {{minutes}} min",
       "fresh": "Taille du dossier issue de la dernière analyse",
       "stale": "Le dossier a changé depuis la dernière analyse ; la taille peut être périmée",
       "incomplete": "Certains dossiers internes n’ont pas pu être lus ; la taille réelle peut être plus grande"

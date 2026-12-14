@@ -3337,6 +3337,29 @@ button:active:not(:disabled) {
   font-size: 0.85em;
 }
 
+.size-hint {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(380px, calc(100vw - 16px));
+  padding: 6px 9px;
+  border: 1px solid var(--color-elevated-border, var(--color-border));
+  border-radius: 6px;
+  background: var(--color-elevated-bg);
+  color: var(--color-text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-line;
+  pointer-events: none;
+  animation: size-hint-in 0.1s ease-out 0.25s backwards;
+}
+
+@keyframes size-hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .status-right .status-folder-sizes .status-value {
   min-width: 0;
 }

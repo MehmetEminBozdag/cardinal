@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useLayoutEffect, useState } from
 import type { CSSProperties } from 'react';
 import type { AppLifecycleStatus } from '../types/ipc';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import { formatTimestamp } from '../utils/format';
 import { openPreferences } from '../utils/openPreferences';
 
 export type StatusTabKey = 'files' | 'events' | 'sizes' | 'apps';
@@ -23,10 +25,28 @@ type StatusBarProps = {
   indexingPaused: boolean;
   onToggleIndexing: () => void;
   /** Last full folder size scan (shown next to the search summary), or null before any. */
-  folderSizeScan?: { scannedAt: number | null; scanning: boolean } | null;
+  folderSizeScan?: { scannedAt: number | null; scanning: boolean; idleScan?: boolean } | null;
   /** Rescan folder sizes now; omitted while the disk may not be read yet. */
   onRefreshFolderSizes?: () => void;
 };
+
+const DAY_SECONDS = 24 * 60 * 60;
+
+/** "3 hours 12 minutes ago" within a day, otherwise the date and time. */
+export function formatScanTime(
+  scannedAtSec: number,
+  nowMs: number,
+  locale: string,
+  t: TFunction,
+): string {
+  const seconds = Math.max(0, Math.round(nowMs / 1000 - scannedAtSec));
+  if (seconds >= DAY_SECONDS) return formatTimestamp(scannedAtSec) ?? '';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return hours > 0 && minutes > 0
+    ? t('files.folderSize.hoursMinutesAgo', { hours, minutes })
+    : formatAgo(scannedAtSec, nowMs, locale);
+}
 
 /** "3 hours ago" in the UI language, from a Unix timestamp in seconds. */
 export function formatAgo(scannedAtSec: number, nowMs: number, locale: string): string {
@@ -278,7 +298,7 @@ const StatusBar = ({
                 type="button"
                 className="status-icon-button status-folder-sizes-refresh"
                 onClick={onRefreshFolderSizes}
-                disabled={folderSizeScan.scanning}
+                disabled={folderSizeScan.scanning && !folderSizeScan.idleScan}
                 title={t('statusBar.folderSizes.refresh')}
                 aria-label={t('statusBar.folderSizes.refresh')}
               >

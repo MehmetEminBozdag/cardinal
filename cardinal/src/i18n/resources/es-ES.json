@@ -463,7 +463,8 @@
       "scanTime": "analizado en {{seconds}} s",
       "live": "en vivo",
       "updating": "actualizando…",
-      "partial": "detenido antes de tiempo: algunas carpetas muestran tamaños anteriores"
+      "partial": "detenido antes de tiempo: algunas carpetas muestran tamaños anteriores",
+      "outdated": "algunas carpetas han cambiado: vuelve a analizar para actualizarlas"
     },
     "suggestions": {
       "empty": "No se encontraron cachés ni carpetas temporales conocidas de más de 50 MB. Analiza tu carpeta de inicio.",
@@ -725,6 +726,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "Último análisis: {{time}}",
+      "hoursMinutesAgo": "hace {{hours}} h {{minutes}} min",
       "fresh": "Tamaño de la carpeta según el último análisis",
       "stale": "La carpeta cambió desde el último análisis; el tamaño puede estar desactualizado",
       "incomplete": "No se pudieron leer algunas carpetas internas; el tamaño real puede ser mayor"

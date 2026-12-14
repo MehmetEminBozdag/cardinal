@@ -2,9 +2,16 @@
 
 ## 14 Aralık 2026 yayını
 
-[Güncel Apple Silicon paketi · v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) · [Sürüm notları](release-notes/0.1.24-fork.4.md#tr-tr)
+[Güncel Apple Silicon paketi · v0.1.24-fork.5](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.5) · [Sürüm notları](release-notes/0.1.24-fork.5.md#tr-tr)
 
-v0.1.24-fork.4 ile gelenler:
+v0.1.24-fork.5 ile gelenler:
+
+- Cardinal kendiliğinden günde en fazla bir kez tam boyut taraması başlatıyor. Yenile ve Yeniden tara düğmeleriyle istediğiniz an güncel boyutları alabilirsiniz.
+- Başlayan tarama, Boyutlar sekmesinden çıkınca veya Mac’in başına dönünce artık yarıda kesilmiyor.
+- Klasör boyutunun veya kum saatinin üzerine gelince son tarama zamanı görünüyor. Son bir gün içindeki taramalarda kaç saat ve dakika önce olduğu yazıyor.
+- Otomatik tam taramalar `auto_scan_due` denetiminden geçer. `SizeEngine::set_active(false)` yalnızca artımlı güncellemeyi durdurur. Boyut dosyasının biçimi v5 oldu; v3 ve v4 dosyaları okunmaya devam eder.
+
+[v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) ile gelenler:
 
 - Sağ tık menüsü açıkken yeniden sağ tıklayınca pencerenin kilitlenmesi düzeltildi.
 - Cardinal arka planda daha az işlemci ve bellek kullanıyor. İndeks daha seyrek kaydediliyor. Dosya olayları kaçırıldığında başlayan otomatik kurtarma düşük öncelikle çalışıyor ve bu sırada arama yapılabiliyor.
@@ -35,7 +42,7 @@ EminSet'in `feature/app-uninstall` dalındaki [`a4658a1`](https://github.com/Emi
 - `folder-size/`: klasör boyutu motoru, tam/artımlı tarama, snapshot; UI'da liste, treemap, boş disk/Çöp boyutu ve temizlik önerileri. Mantıksal boyut, ayrılmış alan ve kesin geri kazanılacak alan aynı kavram değildir.
 - Uygulama kaldırma ve olası sahipsiz kalıntılar: önerilen yollar kullanıcı tarafından incelenir; otomatik güvenli silme garantisi değildir. Editör/Chrome/pnpm/Codex önbelleği ve eski uzantı sürümü önerileri de gelir.
 - `file-operations.jsonl`: Çöp'e taşıma işlemleri oturumlar arasında tutulur, yaklaşık 2 MiB sınırında döndürülür. Eski rehberin oturum içi işlem geçmişi açıklamasının yerini alır; geri alma sistemi değildir.
-- `size_activity.rs`, `folder_sizes.rs`, `useFolderSizes.ts`: Boyut sekmesi + native pencere odağı birlikte tarama iznini belirler. Sekmeden çıkınca hemen; uygulama arka plana alındıktan **15 saniye** sonra devam eden tam/artımlı tarama iptal edilir. Tekrarlanan arka plan bildirimleri süreyi yenilemez. Bekleyen olaylar birleştirilir; 5.000 yol sınırı aşılırsa tek kök yenilemeye dönüştürülür. Uygun görünüm geri gelince yarım kalan tam tarama yeniden başlar. Arama indeksi ayrı çalışır.
+- `size_activity.rs`, `folder_sizes.rs`, `useFolderSizes.ts`: Boyut sekmesi ve pencere odağı yeni taramanın ve artımlı güncellemenin iznini belirler. Sekmeden çıkınca hemen, uygulama arka plana alınınca **15 saniye** sonra artımlı güncelleme durur. Tekrarlanan arka plan bildirimleri süreyi yenilemez. Başlamış tam tarama ise sonuna kadar sürer. Bekleyen olaylar birleştirilir. 5.000 yol aşılınca en derindeki değişiklikler üst klasörlerinde birleşir ve bu klasörler sonraki taramaya kadar ⏳ ile işaretlenir.
 
 Bu geliştirme sırasında 66 native, 27 folder-size ve iki hook testi, TypeScript, Clippy, biçim kontrolleri ve paket derlemesi geçti. Genel frontend koşusunda dört yakalanmamış context-menu mock hatası kaydedildi; tüm frontend testleri temiz geçti denemez. Son süre-sınırı testi kurulumdan sonra eklendi; üretim kodunu değiştirmedi. Kontrollü tam indeks CPU karşılaştırması yapılmadı. Kullanıcı mevcut kurulu uygulamanın düzgün çalıştığını bildirdi; bu bildirim bağımsız bir uçtan uca test değildir.
 

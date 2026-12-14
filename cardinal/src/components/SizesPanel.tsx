@@ -224,7 +224,12 @@ export function SizesPanel({
         !status.fromSnapshot && status.lastScanMs != null && status.lastScanMs > 0
           ? t('sizes.status.scanTime', { seconds: (status.lastScanMs / 1000).toFixed(1) })
           : '';
-      const live = status.pendingUpdates > 0 ? t('sizes.status.updating') : t('sizes.status.live');
+      const live =
+        status.pendingUpdates > 0
+          ? t('sizes.status.updating')
+          : status.outdatedFolders > 0
+            ? t('sizes.status.outdated')
+            : t('sizes.status.live');
       const stopped = status.partial ? t('sizes.status.partial') : '';
       return [base, when, took, stopped, live].filter(Boolean).join(' · ');
     }

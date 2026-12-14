@@ -1,10 +1,10 @@
-> **[Cardinal v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) · Apple Silicon** · [Примітки до випуску](../../docs/release-notes/0.1.24-fork.4.md#uk-ua) · [README](../../README.md)
+> **[Cardinal v0.1.24-fork.5](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.5) · Apple Silicon** · [Примітки до випуску](../../docs/release-notes/0.1.24-fork.5.md#uk-ua) · [README](../../README.md)
 >
 > - Сканування та індексування в macOS стали швидшими. Великі списки результатів швидше сортуються за розміром, датою зміни або датою створення.
 > - У результатах пошуку можна ввімкнути автоматичне оновлення та показ виміряних розмірів папок. Виберіть одиниці вимірювання й параметри сканування в налаштуваннях.
 > - У режимі стовпців видно розміри папок. Можна переглянути список папок, які не вдалося прочитати, й окремо перевірити, скільки місця зайнято на локальному диску та в хмарі.
 >
-> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) → MehmetEminBozdag/cardinal
+> [Homebrew](https://github.com/cardisoft/cardinal) → cardisoft/cardinal · [DMG](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.5) → MehmetEminBozdag/cardinal
 
 <div align="center">
   <img src="../../cardinal/mac-icon_1024x1024.png" alt="Іконка Cardinal" width="120" height="120">

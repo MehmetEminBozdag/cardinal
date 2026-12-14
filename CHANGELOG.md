@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.24-fork.5 — 2026-12-14
+
+- Start an automatic full size scan only when both the last finished scan and the last automatic attempt are a day old. A backlog of more than 5,000 changed folders no longer rescans the whole tree each time Sizes opens. The affected folders are marked as outdated instead.
+- Let a running full scan finish after leaving Sizes, sending the window to the background or returning to the Mac. Only incremental updates pause. The status bar refresh can take over from the slow idle scan.
+- Keep a scan time per folder and show it in the size hint: hours and minutes ago within a day, then the date and time.
+- Reuse scans up to one day old by default when a folder is opened in Sizes. This resets a previously chosen reuse period.
+- The size snapshot format is now v5. Versions 3 and 4 still load, but earlier releases cannot read v5 and will scan again.
+- See [localized notes](docs/release-notes/0.1.24-fork.5.md). Apple Silicon DMG with an ad-hoc app signature and no Apple notarization. The app still reports native version `0.1.24`.
+
 ## v0.1.24-fork.4 — 2026-12-14
 
 - Fix a deadlock when a second context menu was requested while AppKit was tracking the first. The menu leaves the Tauri resource table before it opens, and only one menu is prepared at a time.

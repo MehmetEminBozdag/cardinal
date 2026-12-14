@@ -7,9 +7,9 @@ git clone --branch public/cardinal-enhancements https://github.com/MehmetEminBoz
 cd cardinal
 ```
 
-This branch adds visual type/date/size filters, newest-first sorting, saved searches, favorites, search-coverage controls, expanded native menus, in-app Move to Trash, APFS-aware duplicate analysis, and bounded recovery after a WebKit renderer failure. The [release notes](docs/release-notes/0.1.24-fork.4.md) cover all 15 supported languages.
+This branch adds visual type/date/size filters, newest-first sorting, saved searches, favorites, search-coverage controls, expanded native menus, in-app Move to Trash, APFS-aware duplicate analysis, and bounded recovery after a WebKit renderer failure. The [release notes](docs/release-notes/0.1.24-fork.5.md) cover all 15 supported languages.
 
-The latest Apple Silicon package is [v0.1.24-fork.4](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.4) (2026-12-14).
+The latest Apple Silicon package is [v0.1.24-fork.5](https://github.com/MehmetEminBozdag/cardinal/releases/tag/v0.1.24-fork.5) (2026-12-14).
 
 - Fixed a freeze when opening the context menu again while one was already open.
 - Cardinal uses less CPU and memory in the background. The index is saved less often, and automatic recovery after missed file events runs at low priority while search stays available.
@@ -21,7 +21,7 @@ The latest Apple Silicon package is [v0.1.24-fork.4](https://github.com/MehmetEm
 - **Sizes:** folder totals, a treemap, free disk space, Trash usage, and cleanup suggestions. Allocated and logical sizes can differ; a folder total is not a guarantee of reclaimable APFS space.
 - **Applications:** uninstall workflows and suggestions for possible leftovers from apps no longer installed. Review suggested paths before approving a move to Trash.
 - **Operations:** a persistent, rotated history of Move to Trash operations; this is a log, not an undo system.
-- **Background CPU control:** interactive size scanning runs while the Sizes tab is selected and Cardinal is in the foreground. Moving to another tab suspends it immediately. When Cardinal goes into the background with Sizes selected, scanning may continue for **15 seconds**, then full and incremental scans are cancelled. Pending changes are retained for resuming; ordinary filename indexing remains active independently. Manual refresh and optional daily maintenance can run outside this view. You can turn off idle refresh in Preferences.
+- **Background CPU control:** Cardinal starts a full size scan by itself at most once a day, either while the Sizes tab is open or at low priority while the Mac is idle. A scan that has started runs to completion, even if you switch tabs or windows. Incremental size updates pause when you leave Sizes, or **15 seconds** after Cardinal goes into the background. Larger changes are marked with an hourglass until the next scan. Manual refresh is always available, and you can turn off the idle refresh in Preferences. Ordinary filename indexing is independent.
 
 These additions incorporate EminSet's work through [`a4658a1`](https://github.com/EminSet/cardinal/commit/a4658a17ffabd708dda08508aee93789f3aeaa30), followed by this fork's size-scan activity controls and regression tests. See the [changelog](CHANGELOG.md) for the release scope and verification limits.
 

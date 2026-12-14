@@ -449,7 +449,8 @@
       "scanTime": "in {{seconds}} s gescannt",
       "live": "live",
       "updating": "wird aktualisiert…",
-      "partial": "vorzeitig gestoppt – einige Ordner zeigen ältere Größen"
+      "partial": "vorzeitig gestoppt – einige Ordner zeigen ältere Größen",
+      "outdated": "einige Ordner haben sich geändert – zum Aktualisieren neu scannen"
     },
     "suggestions": {
       "empty": "Keine bekannten Cache- oder temporären Ordner über 50 MB gefunden. Scanne deinen Benutzerordner.",
@@ -698,6 +699,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "Zuletzt gescannt: {{time}}",
+      "hoursMinutesAgo": "vor {{hours}} Std. {{minutes}} Min.",
       "fresh": "Ordnergröße aus dem letzten Größenscan",
       "stale": "Ordner hat sich seit dem letzten Größenscan geändert; die Größe ist evtl. veraltet",
       "incomplete": "Einige Ordner darin konnten nicht gelesen werden; die tatsächliche Größe kann größer sein"

@@ -463,7 +463,8 @@
       "scanTime": "analizzato in {{seconds}} s",
       "live": "in tempo reale",
       "updating": "aggiornamento…",
-      "partial": "interrotta prima — alcune cartelle mostrano dimensioni precedenti"
+      "partial": "interrotta prima — alcune cartelle mostrano dimensioni precedenti",
+      "outdated": "alcune cartelle sono cambiate — ripeti la scansione per aggiornarle"
     },
     "suggestions": {
       "empty": "Nessuna cache o cartella temporanea nota oltre 50 MB. Analizza la cartella Inizio.",
@@ -725,6 +726,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "Ultima scansione: {{time}}",
+      "hoursMinutesAgo": "{{hours}} h {{minutes}} min fa",
       "fresh": "Dimensione della cartella dall’ultima scansione",
       "stale": "La cartella è cambiata dall’ultima scansione; la dimensione potrebbe non essere aggiornata",
       "incomplete": "Alcune cartelle interne non sono leggibili; la dimensione reale può essere maggiore"

@@ -53,7 +53,11 @@ export type SizeStatus = {
   fromSnapshot: boolean;
   /** The tree includes a scan the user stopped; some folders keep older sizes. */
   partial?: boolean;
+  /** The running scan is the slow automatic one. */
+  idleScan: boolean;
   pendingUpdates: number;
+  /** Changed folders that wait for the next scan. */
+  outdatedFolders: number;
   version: number;
   /** Size of ~/.Trash when it is inside the scanned tree. */
   trashSize: number | null;
@@ -132,7 +136,9 @@ export function useFolderSizes(active: boolean) {
         prev.version === next.version &&
         prev.phase === next.phase &&
         prev.scannedFiles === next.scannedFiles &&
-        prev.pendingUpdates === next.pendingUpdates
+        prev.idleScan === next.idleScan &&
+        prev.pendingUpdates === next.pendingUpdates &&
+        prev.outdatedFolders === next.outdatedFolders
           ? prev
           : next,
       );

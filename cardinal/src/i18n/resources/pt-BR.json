@@ -477,7 +477,8 @@
       "scanTime": "analisado em {{seconds}} s",
       "live": "ao vivo",
       "updating": "atualizando…",
-      "partial": "parada antes — algumas pastas mostram tamanhos antigos"
+      "partial": "parada antes — algumas pastas mostram tamanhos antigos",
+      "outdated": "algumas pastas mudaram — verifique novamente para atualizá-las"
     },
     "suggestions": {
       "empty": "Nenhum cache ou pasta temporária conhecida acima de 50 MB. Analise sua pasta pessoal.",
@@ -752,6 +753,8 @@
   },
   "files": {
     "folderSize": {
+      "lastScan": "Última verificação: {{time}}",
+      "hoursMinutesAgo": "há {{hours}} h {{minutes}} min",
       "fresh": "Tamanho da pasta da última verificação",
       "stale": "A pasta mudou desde a última verificação; o tamanho pode estar desatualizado",
       "incomplete": "Algumas pastas internas não puderam ser lidas; o tamanho real pode ser maior"
